@@ -41,12 +41,13 @@ function normalizeIpCandidate(candidate: string | null | undefined): string | nu
 
 /**
  * Extracts a normalized client IP from a request's headers.
- * Checks Vercel → Cloudflare → reverse-proxy headers in priority order.
+ * Checks Cloudflare edge (cf-connecting-ip) first to prevent spoofing,
+ * followed by reverse-proxy headers in priority order.
  */
 export function getClientIp(req: Request): string | null {
   const candidates = [
-    req.headers.get('x-vercel-forwarded-for'),
     req.headers.get('cf-connecting-ip'),
+    req.headers.get('x-vercel-forwarded-for'),
     req.headers.get('x-real-ip'),
     req.headers.get('x-forwarded-for'),
   ];
