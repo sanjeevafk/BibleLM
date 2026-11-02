@@ -30,6 +30,15 @@ function updateAssistant(
   return messages.map((message) => message.id === id ? update(message) : message);
 }
 
+function hasAssistantContent(message: ChatMessage): boolean {
+  if (messageText(message).trim()) return true;
+  return Boolean(
+    message.metadata?.response?.sections.length ||
+    message.metadata?.metadata?.response?.sections.length ||
+    message.metadata?.verses?.some((verse) => verse?.reference && verse?.text)
+  );
+}
+
 export function useNativeChat() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [status, setStatus] = useState<ChatStatus>('ready');
@@ -144,7 +153,13 @@ export function useNativeChat() {
       if (streamError) throw new Error(streamError);
       setStatus('ready');
     } catch (cause) {
-      if (cause instanceof DOMException && cause.name === 'AbortError') {
+      if (cause instanceof Error && cause.name === 'AbortError') {
+        publish((current) => {
+          const last = current[current.length - 1];
+          return last?.role === 'assistant' && !hasAssistantContent(last)
+            ? current.slice(0, -1)
+            : current;
+        });
         setStatus('ready');
         return;
       }
@@ -154,7 +169,7 @@ export function useNativeChat() {
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
     }
-  }, [consumeFrame]);
+  }, [consumeFrame, publish]);
 
   const sendMessage = useCallback(async (text: string, translation: string) => {
     const content = text.trim();
