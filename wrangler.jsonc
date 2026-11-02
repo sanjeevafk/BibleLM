@@ -4,7 +4,8 @@
   "main": "worker/index.ts",
   "compatibility_date": "2025-02-14",
   "compatibility_flags": [
-    "nodejs_compat"
+    "nodejs_compat",
+    "nodejs_compat_populate_process_env"
   ],
   "assets": {
     "directory": "./dist/client",
@@ -24,6 +25,7 @@
   },
   "vars": {
     "NODE_ENV": "production",
+    "ENABLE_SEMANTIC_RERANKER": "1",
     "ENABLE_NEURAL_RERANK": "1",
     "BIBLELM_SILENT_TRANSLATION_WARNINGS": "1",
     "BIBLELM_DISABLE_EXTERNAL_FALLBACK": "1"

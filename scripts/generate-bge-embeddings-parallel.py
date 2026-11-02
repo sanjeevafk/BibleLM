@@ -7,12 +7,12 @@ from typing import Dict, Any, List
 import numpy as np
 from fastembed import TextEmbedding
 
-MODEL_NAME = "BAAI/bge-large-en-v1.5"
-EMBEDDING_DIM = 1024
+MODEL_NAME = "BAAI/bge-small-en-v1.5"
+EMBEDDING_DIM = 384
 BATCH_SIZE = 128
 NUM_WORKERS = 3
 THREADS_PER_WORKER = 4
-TEMP_CHUNK_DIR = "/tmp/biblelm_bge_chunks"
+TEMP_CHUNK_DIR = "/tmp/biblelm_bge_small_chunks"
 
 BOOK_CODE_TO_NAME: Dict[str, str] = {
     'GEN': 'Genesis', 'EXO': 'Exodus', 'LEV': 'Leviticus', 'NUM': 'Numbers', 'DEU': 'Deuteronomy',
@@ -132,10 +132,10 @@ def main():
     os.makedirs(out_dir, exist_ok=True)
     os.makedirs(TEMP_CHUNK_DIR, exist_ok=True)
 
-    master_jsonl = os.path.join(out_dir, "bge-large-en-v1.5-1024.jsonl")
-    out_bin = os.path.join(out_dir, "bge-large-en-v1.5-1024.bin")
-    out_order = os.path.join(out_dir, "bge-large-en-v1.5-1024-order.json")
-    out_meta = os.path.join(out_dir, "bge-large-en-v1.5-1024-meta.json")
+    master_jsonl = os.path.join(out_dir, "bge-small-en-v1.5-384.jsonl")
+    out_bin = os.path.join(out_dir, "bge-small-en-v1.5-384.bin")
+    out_order = os.path.join(out_dir, "bge-small-en-v1.5-384-order.json")
+    out_meta = os.path.join(out_dir, "bge-small-en-v1.5-384-meta.json")
 
     print(f"[1/4] Loading canonical Bible corpus from {input_path}...")
     with open(input_path, "r", encoding="utf-8") as f:
@@ -221,7 +221,12 @@ def main():
     print(f"Packing {len(verse_order)} vectors into contiguous float32 binary file...")
     bin_array = np.zeros((len(verse_order), EMBEDDING_DIM), dtype=np.float32)
     for idx, ref in enumerate(verse_order):
-        bin_array[idx] = existing_records[ref]["embedding"]
+        embedding = existing_records[ref]["embedding"]
+        if len(embedding) != EMBEDDING_DIM:
+            raise ValueError(
+                f"Expected {EMBEDDING_DIM} values for {ref}, got {len(embedding)}"
+            )
+        bin_array[idx] = embedding
 
     with open(out_bin, "wb") as f:
         f.write(bin_array.tobytes())
@@ -231,11 +236,11 @@ def main():
 
     meta = {
         "model": MODEL_NAME,
-        "dimension": EMBEDDING_DIM,
-        "totalVerses": len(verse_order),
-        "binaryBytes": os.path.getsize(out_bin),
-        "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "valid": True,
+        "dimensions": EMBEDDING_DIM,
+        "total_verses": len(verse_order),
+        "bin_file": os.path.basename(out_bin),
+        "order_file": os.path.basename(out_order),
+        "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
     with open(out_meta, "w", encoding="utf-8") as f:
         json.dump(meta, f, indent=2)

@@ -439,12 +439,14 @@ export async function retrieveContextForQuery(
 
     attachIndexedOriginals(focusedVerses);
     const enrichStartedAt = performance.now();
-    const [enriched] = await Promise.all([
-      enrichOriginalLanguages(focusedVerses),
+    // Optimization #4: Selective Enrichment
+    // Only enrich the focal target verses (exactVerses), not cross-references.
+    await Promise.all([
+      enrichOriginalLanguages(exactVerses),
       applyTranslationOverride(focusedVerses, translation),
     ]);
     recordRetrievalMetric(instrumentation, 'enrich_ms', enrichStartedAt);
-    const deduped = dedupeByVerseId(enriched);
+    const deduped = dedupeByVerseId(focusedVerses);
     const normalized = normalizeVerses(deduped).slice(0, topK);
     await setCachedRetrievalContext({ query, translation, version: CONTEXT_CACHE_VERSION }, normalized).catch(
       (err) => console.warn('Failed to cache retrieval context', err)
@@ -734,12 +736,17 @@ export async function retrieveContextForQuery(
 
   attachIndexedOriginals(postProcessed);
   const enrichStartedAt = performance.now();
-  const [enriched] = await Promise.all([
-    enrichOriginalLanguages(postProcessed),
+  // Optimization #4: Selective Enrichment
+  // Enrich top focal verses (up to 3) deeply with MorphHB/OpenGNT/definitions.
+  // Context-window and background verses already have in-memory indexed Strong's tags.
+  const FOCAL_ENRICHMENT_LIMIT = 3;
+  const focalVerses = postProcessed.slice(0, FOCAL_ENRICHMENT_LIMIT);
+  await Promise.all([
+    enrichOriginalLanguages(focalVerses),
     applyTranslationOverride(postProcessed, translation),
   ]);
   recordRetrievalMetric(instrumentation, 'enrich_ms', enrichStartedAt);
-  const deduped = dedupeByVerseId(enriched);
+  const deduped = dedupeByVerseId(postProcessed);
   const finalLimit = matchedPericopes.length > 0 ? effectiveLimit : topK;
   const normalized = normalizeVerses(deduped).slice(0, finalLimit);
 

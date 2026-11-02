@@ -19,16 +19,20 @@ const client = createClient({
 });
 
 const BATCH_SIZE = 250;
-const EMBEDDING_DIM = 1024;
+const EMBEDDING_DIM = 384;
 
 async function main() {
   console.log('========================================================');
-  console.log('       FAST BULK UPLOAD: 31,086 BGE VECTORS TO TURSO     ');
+  if (process.env.ALLOW_TURSO_VECTOR_UPLOAD !== '1') {
+    throw new Error('Set ALLOW_TURSO_VECTOR_UPLOAD=1 to upload vectors and rebuild the index.');
+  }
+
+  console.log('       FAST BULK UPLOAD: 31,086 BGE SMALL VECTORS TO TURSO');
   console.log('========================================================');
 
   const rootDir = process.cwd();
-  const binPath = path.join(rootDir, 'data', 'embeddings', 'bge-large-en-v1.5-1024.bin');
-  const orderPath = path.join(rootDir, 'data', 'embeddings', 'bge-large-en-v1.5-1024-order.json');
+  const binPath = path.join(rootDir, 'data', 'embeddings', 'bge-small-en-v1.5-384.bin');
+  const orderPath = path.join(rootDir, 'data', 'embeddings', 'bge-small-en-v1.5-384-order.json');
 
   if (!fs.existsSync(binPath) || !fs.existsSync(orderPath)) {
     console.error('Binary embeddings or order map missing!');
@@ -46,6 +50,9 @@ async function main() {
   );
 
   const totalVerses = order.length;
+  if (!totalVerses || floatArray.length !== totalVerses * EMBEDDING_DIM) {
+    throw new Error(`Expected ${totalVerses} vectors with ${EMBEDDING_DIM} dimensions each.`);
+  }
   console.log(`Loaded ${totalVerses} verse references and ${floatArray.length / EMBEDDING_DIM} float vectors.`);
 
   // Check existing count in Turso

@@ -5,7 +5,7 @@ import { createClient } from '@libsql/client';
 
 dotenv.config({ path: '.env.local' });
 
-const EMBEDDING_DIMENSIONS = 1024;
+const EMBEDDING_DIMENSIONS = 384;
 const VECTOR_INDEX = 'idx_verse_embeddings';
 const REFERENCE_TO_VERIFY = 'JHN 3:16';
 
@@ -18,8 +18,8 @@ async function main(): Promise<void> {
   if (!url) throw new Error('Missing TURSO_DATABASE_URL in .env.local');
 
   const root = process.cwd();
-  const orderPath = path.join(root, 'data/embeddings/bge-large-en-v1.5-1024-order.json');
-  const vectorPath = path.join(root, 'data/embeddings/bge-large-en-v1.5-1024.bin');
+  const orderPath = path.join(root, 'data/embeddings/bge-small-en-v1.5-384-order.json');
+  const vectorPath = path.join(root, 'data/embeddings/bge-small-en-v1.5-384.bin');
   const order = JSON.parse(fs.readFileSync(orderPath, 'utf8')) as string[];
   const bytes = fs.readFileSync(vectorPath);
   const vectors = new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
@@ -36,6 +36,18 @@ async function main(): Promise<void> {
     const storedCount = Number(tableCountResult.rows[0]?.count ?? 0);
     if (storedCount !== expectedCount) {
       throw new Error(`Expected ${expectedCount} stored vectors, found ${storedCount}; index creation stopped.`);
+    }
+
+    const storedVectorResult = await client.execute({
+      sql: 'SELECT vector_extract(embedding) AS vector FROM verse_embeddings WHERE verse_id = ? LIMIT 1',
+      args: [REFERENCE_TO_VERIFY],
+    });
+    const storedVector = storedVectorResult.rows[0]?.vector;
+    const storedDimensions = storedVector ? JSON.parse(String(storedVector)).length : 0;
+    if (storedDimensions !== EMBEDDING_DIMENSIONS) {
+      throw new Error(
+        `Expected stored vectors with ${EMBEDDING_DIMENSIONS} dimensions, found ${storedDimensions}; index creation stopped.`
+      );
     }
 
     const existingIndex = await client.execute({

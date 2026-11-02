@@ -494,7 +494,12 @@ export async function POST(req: Request, env?: WorkerEnv) {
     }
     setLatencyMetric(latencyMetrics, 'cache_lookup_ms', performance.now() - cacheLookupStartedAt);
 
-    if (cached?.response && /No supporting passages found/i.test(cached.response)) {
+    if (
+      cached?.response &&
+      (/No supporting passages found/i.test(cached.response) ||
+        cached.modelUsed === 'context-only' ||
+        cached.response.startsWith('[Note: Direct Scripture text is shown below'))
+    ) {
       cached = null;
       cachedKey = null;
     }

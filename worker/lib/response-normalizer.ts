@@ -383,10 +383,9 @@ export async function streamTextFromContent(
     doStream: async () => ({
       stream: simulateReadableStream({
         initialDelayInMs: 0,
-        // Pace synthesized playback at ~15ms per word-pair so the UI can
-        // show active progress before the full text arrives. Live LLM
-        // replay uses no added delay (see above).
-        chunkDelayInMs: hasLiveChunks ? 0 : 15,
+        // Pace synthesized playback at ~2ms per word-pair so the UI shows smooth
+        // progress without imposing multi-second latency penalties on cache replay.
+        chunkDelayInMs: hasLiveChunks ? 0 : (process.env.BENCHMARK_NO_PACING === '1' ? 0 : 2),
         chunks: [
           { type: 'stream-start', warnings: [] },
           { type: 'text-start', id: 'text-1' },

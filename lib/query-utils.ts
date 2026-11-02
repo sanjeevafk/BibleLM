@@ -295,9 +295,10 @@ function isLikelyDirectReference(query: string): boolean {
   return DIRECT_REFERENCE_REGEX.test(query);
 }
 
-function classifyIntent(normalizedQuery: string): QueryIntent {
+function classifyIntent(normalizedQuery: string, originalQuery: string): QueryIntent {
   const hasReference = isLikelyDirectReference(normalizedQuery);
-  if (hasReference && EXPLANATION_CUE_REGEX.test(normalizedQuery)) {
+  // Filler stripping is for retrieval terms; intent cues must survive it.
+  if (hasReference && EXPLANATION_CUE_REGEX.test(originalQuery)) {
     return 'VERSE_EXPLANATION';
   }
   if (hasReference) {
@@ -316,7 +317,7 @@ export function classifyAndExpand(query: string): {
   const strippedQuery = stripFillerPrefix(query);
   const normalizedQuery = normalizeReferenceSpacing(strippedQuery || query);
   const loweredQuery = normalizedQuery.toLowerCase();
-  const intent = classifyIntent(normalizedQuery);
+  const intent = classifyIntent(normalizedQuery, query);
   let domain: QueryDomain = 'general';
 
   for (const rule of DOMAIN_RULES) {
