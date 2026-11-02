@@ -1,5 +1,3 @@
-'use client';
-
 import React, { useEffect, useRef, useState, useCallback, useLayoutEffect } from 'react';
 import { Message } from './Message';
 import { TranslationSelect } from './TranslationSelect';

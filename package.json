@@ -49,8 +49,7 @@
     "hono": "^4.13.7",
     "pg": "^8.20.0",
     "react": "^19.2.4",
-    "react-dom": "^19.2.4",
-    "ts-node": "^10.9.2"
+    "react-dom": "^19.2.4"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260911.1",
@@ -64,6 +63,7 @@
     "dotenv": "^17.3.1",
     "eslint": "^9.39.4",
     "playwright": "^1.62.1",
+    "ts-node": "^10.9.2",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.70.1",
     "vite": "^8.3.0",

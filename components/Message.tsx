@@ -1,5 +1,3 @@
-'use client';
-
 import React from 'react';
 import { Icon } from './Icon';
 import type { VerseContext } from '@/lib/bible-fetch';

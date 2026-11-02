@@ -1,5 +1,3 @@
-'use client';
-
 import React from 'react';
 import { decodeMorph } from '@/lib/morph-utils';
 import { useNativePopover } from './useNativePopover';

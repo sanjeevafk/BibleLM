@@ -1,5 +1,3 @@
-'use client';
-
 import React from 'react';
 import { Icon } from '@/components/Icon';
 import { PericopeMap } from './PericopeMap';

@@ -1,5 +1,3 @@
-'use client';
-
 import React from 'react';
 import { fetchStrongsDetail, type StudyToken } from '@/lib/study-api';
 import { useNativePopover } from '../useNativePopover';

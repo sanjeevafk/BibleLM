@@ -1,5 +1,3 @@
-'use client';
-
 import React from 'react';
 import { InterlinearWordTooltip } from './InterlinearWordTooltip';
 import type { StudyPericope, StudyVerse } from '@/lib/study-api';
