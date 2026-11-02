@@ -1,15 +1,14 @@
 'use client';
 
-import React, { useEffect, useRef, useState, useCallback, useLayoutEffect, useSyncExternalStore } from 'react';
-
-import { useChat } from '@ai-sdk/react';
-import { DefaultChatTransport, type UIMessage } from 'ai';
+import React, { useEffect, useRef, useState, useCallback, useLayoutEffect } from 'react';
 import { Message } from './Message';
 import { Button } from '@/components/ui/button';
 import { TranslationSelect } from './TranslationSelect';
 import { StudyPane } from './study/StudyPane';
 import { useStudyPane } from './study/useStudyPane';
-import { ArrowDown, ArrowUp, Moon, Plus, RotateCcw, Sparkles, Sun, Square } from 'lucide-react';
+import { Icon } from './Icon';
+import { messageText, type ChatMessage } from './chat-types';
+import { useNativeChat } from './useNativeChat';
 
 type ChatInnerProps = {
   isDarkMode: boolean;
@@ -29,57 +28,29 @@ const STARTER_PROMPTS = [
 ];
 
 /** Plain-text snapshot of an assistant message (for streaming phase UI). */
-function getAssistantText(message: UIMessage): string {
-  const parts = (message as unknown as { parts?: Array<{ type?: string; text?: string }> }).parts;
-  if (!Array.isArray(parts)) return '';
-  return parts
-    .filter((part) => part?.type === 'text')
-    .map((part) => part.text || '')
-    .join('');
+function getAssistantText(message: ChatMessage): string {
+  return messageText(message);
 }
 
 export function Chat() {
-  const mounted = useSyncExternalStore(
-    () => () => {},
-    () => true,
-    () => false
-  );
-
-  const DARK_MODE_KEY = 'biblelm-dark-mode';
-
-  const isDarkMode = useSyncExternalStore(
-    (onStoreChange: () => void) => {
-      window.addEventListener('storage', onStoreChange);
-      return () => window.removeEventListener('storage', onStoreChange);
-    },
-    () => {
-      const stored = typeof window !== 'undefined' ? localStorage.getItem(DARK_MODE_KEY) : null;
-      if (stored !== null) return stored === 'true';
-      return typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)').matches : false;
-    },
-    () => false
-  );
-
+  const [isDarkMode, setIsDarkMode] = useState(() => {
+    const stored = localStorage.getItem('biblelm-dark-mode');
+    return stored !== null ? stored === 'true' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+  });
   const [resetKey, setResetKey] = useState(0);
 
   useEffect(() => {
-    if (mounted) {
-      document.documentElement.classList.toggle('dark', isDarkMode);
-    }
-  }, [isDarkMode, mounted]);
+    document.documentElement.classList.toggle('dark', isDarkMode);
+    localStorage.setItem('biblelm-dark-mode', String(isDarkMode));
+  }, [isDarkMode]);
 
   const toggleDarkMode = () => {
-    const next = !document.documentElement.classList.contains('dark');
-    document.documentElement.classList.toggle('dark', next);
-    localStorage.setItem('biblelm-dark-mode', String(next));
-    window.dispatchEvent(new Event('storage'));
+    setIsDarkMode((value) => !value);
   };
 
   const handleNewChat = () => {
     setResetKey((prev) => prev + 1);
   };
-
-  if (!mounted) return null;
 
   return (
     <ChatInner
@@ -97,7 +68,6 @@ function ChatInner({
   onNewChat,
 }: ChatInnerProps) {
   const [input, setInput] = useState('');
-  const [rateLimitWarning, setRateLimitWarning] = useState<string | null>(null);
   const [selectedTranslation, setSelectedTranslation] = useState(() => {
     if (typeof window === 'undefined') {
       return DEFAULT_TRANSLATION;
@@ -106,7 +76,6 @@ function ChatInner({
     return stored && VALID_TRANSLATIONS.includes(stored) ? stored : DEFAULT_TRANSLATION;
   });
   const scrollRef = useRef<HTMLDivElement>(null);
-  const contentContainerClass = 'w-full max-w-[720px] mx-auto px-3 sm:px-4';
 
   const study = useStudyPane();
   const [studyPrimary, setStudyPrimary] = useState(selectedTranslation);
@@ -123,25 +92,7 @@ function ChatInner({
     }
   }, [selectedTranslation, study.isOpen]);
 
-  const chatFetch = useCallback(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const response = await fetch(input, init);
-    const warning = response.headers.get('x-rate-limit-warning');
-    setRateLimitWarning(warning);
-    return response;
-  }, []);
-
-  const transport = React.useMemo(
-    () =>
-      new DefaultChatTransport<UIMessage>({
-        fetch: chatFetch,
-      }),
-    [chatFetch]
-  );
-
-  const { messages, sendMessage, regenerate, stop, status, error } = useChat<UIMessage>({
-    messages: [],
-    transport,
-  });
+  const { messages, sendMessage, regenerate, stop, status, error, rateLimitWarning } = useNativeChat();
 
   const isLoading = status === 'submitted' || status === 'streaming';
 
@@ -239,14 +190,7 @@ function ChatInner({
     setIsAtBottom(true);
 
     try {
-      await sendMessage(
-        { text: trimmed },
-        {
-          body: {
-            translation: selectedTranslation,
-          },
-        }
-      );
+      await sendMessage(trimmed, selectedTranslation);
       setInput('');
       setTimeout(() => scrollToBottom(true), 50);
     } catch (err) {
@@ -261,7 +205,7 @@ function ChatInner({
 
   const handleRetry = useCallback(() => {
     // Resubmits the previous user prompt without duplicating it.
-    void regenerate({ body: { translation: selectedTranslation } });
+    void regenerate(selectedTranslation);
   }, [regenerate, selectedTranslation]);
 
   // Auto-grow the composer up to its max height and keep scroll anchored if at bottom.
@@ -284,39 +228,39 @@ function ChatInner({
     isLoading && lastMessage?.role === 'assistant' && !lastAssistantText;
 
   return (
-    <div className="flex min-h-[100vh] min-h-[100dvh] h-[100dvh] flex-col bg-background">
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden md:border-x">
+    <div className="chat-app">
+      <div className="chat-layout">
+      <div className="chat-main">
       {/* Header */}
-      <header className="shrink-0 border-b bg-card/80 backdrop-blur-md">
-        <div className={`${contentContainerClass} grid grid-cols-[auto_1fr_auto] items-center py-2.5 sm:py-3 md:py-4`}>
+      <header className="chat-header">
+        <div className="chat-content chat-header-inner">
           <div>
             <Button
               variant="ghost"
               size="icon"
               onClick={onNewChat}
-              className="h-8 w-8 rounded-md border border-border bg-background hover:bg-muted/70"
+              className="chat-new-button"
               aria-label="Start new chat"
               title="New chat"
             >
-              <Plus className="h-4 w-4" />
+              <Icon name="plus" />
             </Button>
           </div>
 
-          <div className="justify-self-center text-center leading-tight">
-            <span className="block font-serif text-lg sm:text-xl font-bold tracking-tight">BibleLM</span>
-            <span className="block text-[9px] sm:text-[10px] text-muted-foreground font-medium uppercase tracking-widest">Scriptural Reporter</span>
+          <div className="chat-title">
+            <strong>BibleLM</strong>
+            <span>Scriptural Reporter</span>
           </div>
 
-          <div className="justify-self-end flex items-center gap-3 shrink-0">
+          <div className="chat-controls">
             <TranslationSelect
               value={selectedTranslation}
               onChange={handleTranslationChange}
               disabled={isLoading}
             />
 
-            <Button variant="ghost" size="icon" onClick={toggleDarkMode} className="rounded-full w-9 h-9 hover:bg-muted/80">
-              {isDarkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            <Button variant="ghost" size="icon" onClick={toggleDarkMode} className="chat-theme-toggle">
+              {isDarkMode ? <Icon name="sun" /> : <Icon name="moon" />}
             </Button>
           </div>
         </div>
@@ -324,33 +268,33 @@ function ChatInner({
 
       {/* Messages */}
       <section
-        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden"
+        className="chat-messages"
         ref={scrollRef}
         onScroll={handleScroll}
         onWheel={handleUserScrollIntent}
         onTouchMove={handleUserScrollIntent}
       >
         {messages.length === 0 ? (
-          <div className="flex min-h-full items-center justify-center py-6">
-            <div className={`${contentContainerClass}`}>
-              <div className="mx-auto rounded-2xl border bg-card/70 px-5 py-6 text-center shadow-sm">
-                <h2 className="font-serif text-xl font-semibold tracking-tight">Welcome to BibleLM</h2>
-                <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
+          <div className="chat-welcome-wrap">
+            <div className="chat-content">
+              <div className="chat-welcome">
+                <h2>Welcome to BibleLM</h2>
+                <p>
                   I provide neutral, direct quotes of Scripture along with original Greek and Hebrew word meanings.
                 </p>
-                <p className="mt-1 text-sm text-muted-foreground leading-relaxed">
-                  Ask me anything, such as <span className="italic">&quot;What does the Bible say about creation?&quot;</span>
+                <p>
+                  Ask me anything, such as <em>&quot;What does the Bible say about creation?&quot;</em>
                 </p>
-                <div className="mt-4 flex flex-wrap items-center justify-center gap-2" role="group" aria-label="Starter prompts">
+                <div className="starter-prompts" role="group" aria-label="Starter prompts">
                   {STARTER_PROMPTS.map((prompt) => (
                     <button
                       key={prompt}
                       type="button"
                       disabled={isLoading}
                       onClick={() => void submitQuery(prompt)}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground/80 shadow-sm transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-primary disabled:cursor-not-allowed disabled:opacity-50"
+                      className="starter-prompt"
                     >
-                      <Sparkles className="h-3 w-3 text-primary/60" />
+                      <Icon name="sparkles" />
                       {prompt}
                     </button>
                   ))}
@@ -359,8 +303,8 @@ function ChatInner({
             </div>
           </div>
         ) : (
-          <div className={`${contentContainerClass} py-3 sm:py-4`}>
-            <div className="flex flex-col gap-2 pb-4">
+          <div className="chat-content">
+            <div className="message-list">
               {messages.map((message) => (
                 <Message
                   key={message.id}
@@ -371,31 +315,31 @@ function ChatInner({
               ))}
 
               {isLoading && (!lastMessage || lastMessage.role === 'user') && (
-                <div className="flex justify-start my-4" role="status" aria-live="polite">
-                  <div className="bg-muted border rounded-2xl rounded-bl-sm px-4 py-3 text-sm text-muted-foreground animate-pulse">
+                <div className="chat-status" role="status" aria-live="polite">
+                  <div>
                     Retrieving verses...
                   </div>
                 </div>
               )}
 
               {showSynthesizing && (
-                <div className="flex justify-start my-4" role="status" aria-live="polite">
-                  <div className="bg-muted border rounded-2xl rounded-bl-sm px-4 py-3 text-sm text-muted-foreground animate-pulse">
+                <div className="chat-status" role="status" aria-live="polite">
+                  <div>
                     Synthesizing response...
                   </div>
                 </div>
               )}
 
               {error && (
-                <div className="mx-auto w-full max-w-md my-4 p-4 border border-destructive bg-destructive/10 text-destructive text-sm rounded-lg text-center">
+                <div className="chat-error">
                   <p>{error.message || 'An error occurred. Please try again.'}</p>
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={handleRetry}
-                    className="mt-3 gap-1.5"
+                    className="retry-button"
                   >
-                    <RotateCcw className="h-3.5 w-3.5" />
+                    <Icon name="rotate" />
                     Retry
                   </Button>
                 </div>
@@ -412,23 +356,23 @@ function ChatInner({
           onClick={handleScrollToBottom}
           aria-label="Scroll to bottom"
           title="Scroll to bottom"
-          className="absolute bottom-24 right-4 z-10 h-10 w-10 rounded-full shadow-lg"
+          className="chat-scroll-bottom"
         >
-          <ArrowDown className="h-4 w-4" />
+          <Icon name="arrow-down" />
         </Button>
       )}
 
       {/* Input Form */}
-      <div className="sticky bottom-0 z-20 shrink-0 border-t bg-background/95 backdrop-blur">
-        <div className={`${contentContainerClass} py-3 sm:py-4`}>
+      <div className="chat-composer">
+        <div className="chat-content chat-composer-inner">
           {rateLimitWarning && (
-            <div className="mb-2 w-full rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+            <div className="rate-limit-warning">
               {rateLimitWarning}
             </div>
           )}
           <form
             onSubmit={handleSubmit}
-            className="relative shadow-sm"
+            className="composer-form"
           >
             <textarea
               ref={textareaRef}
@@ -444,7 +388,7 @@ function ChatInner({
               disabled={isLoading}
               rows={1}
               aria-label="Ask a question"
-              className="max-h-40 min-h-[48px] w-full resize-none overflow-y-auto rounded-3xl border border-input bg-background py-3 pl-4 pr-12 text-sm shadow-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 sm:text-base"
+              className="composer-textarea"
             />
             {isLoading ? (
               <Button
@@ -453,9 +397,9 @@ function ChatInner({
                 size="icon"
                 aria-label="Stop generating"
                 title="Stop generating"
-                className="absolute bottom-1.5 right-1.5 rounded-full h-9 w-9 sm:h-10 sm:w-10"
+                className="composer-button"
               >
-                <Square className="h-4 w-4 fill-current" />
+                <Icon name="square" />
               </Button>
             ) : (
               <Button
@@ -463,13 +407,13 @@ function ChatInner({
                 disabled={!input.trim()}
                 size="icon"
                 aria-label="Send message"
-                className="absolute bottom-1.5 right-1.5 rounded-full h-9 w-9 sm:h-10 sm:w-10"
+                className="composer-button"
               >
-                <ArrowUp className="h-4 w-4" />
+                <Icon name="arrow-up" />
               </Button>
             )}
           </form>
-          <p className="text-center text-[10px] text-muted-foreground/70 mt-1.5">
+          <p className="composer-caption">
             Translation: {selectedTranslation} · Exact quotes, no commentary · OpenHebrewBible CC BY-NC 4.0
           </p>
         </div>
@@ -480,9 +424,9 @@ function ChatInner({
       {study.isOpen && study.target && (
         <aside
           aria-label="Side-by-side study pane"
-          className="hidden min-h-0 w-[400px] shrink-0 border-l bg-card lg:flex xl:w-[520px]"
+          className="study-desktop"
         >
-          <div className="h-full min-h-0 w-full">
+          <div>
             <StudyPane
               target={study.target}
               primary={studyPrimary}
@@ -500,17 +444,17 @@ function ChatInner({
 
       {/* Mobile / tablet (<1024px): slide-out drawer */}
       {study.isOpen && study.target && (
-        <div className="lg:hidden">
+        <div className="study-mobile">
           <div
             aria-hidden="true"
             onClick={study.closeStudy}
-            className="fixed inset-0 z-40 bg-background/60 backdrop-blur-sm"
+            className="study-mobile-overlay"
           />
           <aside
             aria-label="Side-by-side study pane"
             role="dialog"
             aria-modal="true"
-            className="fixed inset-y-0 right-0 z-50 flex w-[min(100vw,440px)] flex-col border-l bg-card shadow-xl"
+            className="study-mobile-drawer"
           >
             <StudyPane
               target={study.target}

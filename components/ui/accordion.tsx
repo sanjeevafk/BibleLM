@@ -1,55 +1,26 @@
-import * as React from "react";
-import { ChevronDown } from "lucide-react";
+import * as React from 'react';
+import { cn } from '@/lib/utils';
 
-import { cn } from "@/lib/utils";
+export const Accordion = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement> & { type?: string }>(
+  ({ className, ...props }, ref) => <div ref={ref} className={cn('accordion', className)} {...props} />,
+);
+Accordion.displayName = 'Accordion';
 
-const Accordion = React.forwardRef<
-  HTMLDivElement,
-  React.HTMLAttributes<HTMLDivElement> & { type?: string }
->(({ className, type, ...props }, ref) => (
-  <div ref={ref} className={className} {...props} />
-));
-Accordion.displayName = "Accordion";
+export const AccordionItem = React.forwardRef<HTMLDetailsElement, React.DetailsHTMLAttributes<HTMLDetailsElement> & { value?: string }>(
+  ({ className, value, ...props }, ref) => <details ref={ref} data-value={value} className={cn('accordion__item', className)} {...props} />,
+);
+AccordionItem.displayName = 'AccordionItem';
 
-const AccordionItem = React.forwardRef<
-  HTMLDetailsElement,
-  React.HTMLAttributes<HTMLDetailsElement> & { value?: string }
->(({ className, value, ...props }, ref) => (
-  <details
-    ref={ref}
-    data-value={value}
-    className={cn("group rounded-xl border bg-card px-3", className)}
-    {...props}
-  />
-));
-AccordionItem.displayName = "AccordionItem";
+export const AccordionTrigger = React.forwardRef<HTMLElement, React.ComponentPropsWithoutRef<'summary'>>(
+  ({ className, children, ...props }, ref) => (
+    <summary ref={ref} className={cn('accordion__trigger', className)} {...props}>
+      {children}<span className="accordion__chevron" aria-hidden="true">⌄</span>
+    </summary>
+  ),
+);
+AccordionTrigger.displayName = 'AccordionTrigger';
 
-const AccordionTrigger = React.forwardRef<
-  HTMLElement,
-  React.ComponentPropsWithoutRef<'summary'>
->(({ className, children, ...props }, ref) => (
-  <summary
-    ref={ref}
-    className={cn(
-      "flex w-full cursor-pointer list-none items-center justify-between gap-3 py-3 text-left text-sm font-semibold transition-all hover:text-primary [&::-webkit-details-marker]:hidden",
-      className
-    )}
-    {...props}
-  >
-    {children}
-    <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
-  </summary>
-));
-AccordionTrigger.displayName = "AccordionTrigger";
-
-const AccordionContent = React.forwardRef<
-  HTMLDivElement,
-  React.HTMLAttributes<HTMLDivElement>
->(({ className, children, ...props }, ref) => (
-  <div ref={ref} className={cn("pb-4 pt-2 text-sm", className)} {...props}>
-    {children}
-  </div>
-));
-AccordionContent.displayName = "AccordionContent";
-
-export { Accordion, AccordionItem, AccordionTrigger, AccordionContent };
+export const AccordionContent = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
+  ({ className, ...props }, ref) => <div ref={ref} className={cn('accordion__content', className)} {...props} />,
+);
+AccordionContent.displayName = 'AccordionContent';

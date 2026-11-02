@@ -15,13 +15,6 @@ type PericopeMapProps<T extends PericopeLike = PericopeLike> = {
   onSelectPericope?: (pericope: T | null) => void;
 };
 
-const GAP_STYLES =
-  'bg-muted/40 text-muted-foreground/60 border-border/40 hover:bg-muted/70';
-const PERICOPE_STYLES =
-  'bg-primary/10 text-primary border-primary/25 hover:bg-primary/20';
-const ACTIVE_STYLES =
-  'bg-primary/25 text-primary border-primary/60 ring-1 ring-primary/40';
-
 /**
  * PericopeMap — Sankey-style proportional chapter timeline. Segment widths
  * reflect `(endVerse - startVerse + 1) / totalChapterVerses`. Clicking a
@@ -48,7 +41,7 @@ export function PericopeMap<T extends PericopeLike = PericopeLike>({
       <div
         role="list"
         aria-label="Story sections in this chapter"
-        className="flex w-full items-stretch gap-1 overflow-x-auto pb-1"
+        className="study-map"
       >
         {segments.map((segment) => {
           const isActive = segment.pericope
@@ -79,19 +72,15 @@ export function PericopeMap<T extends PericopeLike = PericopeLike>({
                   : `Verses ${segment.startVerse} to ${segment.endVerse}`
               }
               aria-pressed={segment.pericope ? isActive : undefined}
+              data-kind={segment.pericope ? 'pericope' : 'gap'}
               onClick={() => onSelectPericope?.(segment.pericope)}
               style={{ flexGrow: Math.max(segment.widthPct, 4), flexBasis: 0, minWidth: 44 }}
-              className={cn(
-                'group flex min-h-[52px] flex-col justify-center gap-0.5 overflow-hidden rounded-lg border px-2 py-1.5 text-left transition-colors',
-                segment.pericope ? PERICOPE_STYLES : GAP_STYLES,
-                isActive && ACTIVE_STYLES,
-                containsFocus && !isActive && 'ring-1 ring-primary/30'
-              )}
+              className={cn('study-map__segment', containsFocus && 'is-focus')}
             >
-              <span className="truncate text-[11px] font-semibold leading-tight">
+              <span>
                 {label}
               </span>
-              <span className="whitespace-nowrap text-[10px] leading-tight opacity-70">
+              <span>
                 v{segment.startVerse}–{segment.endVerse}
               </span>
             </button>
@@ -99,7 +88,7 @@ export function PericopeMap<T extends PericopeLike = PericopeLike>({
         })}
       </div>
       {!hasPericopes && (
-        <p className="mt-1 text-[11px] text-muted-foreground">
+        <p className="study-map__empty-note">
           No story sections catalogued for this chapter yet.
         </p>
       )}

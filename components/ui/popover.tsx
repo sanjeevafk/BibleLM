@@ -1,160 +1,95 @@
-import * as React from "react";
-
-import { cn } from "@/lib/utils";
-
-type PopoverTriggerChildProps = React.HTMLAttributes<HTMLElement> &
-  React.RefAttributes<HTMLElement> & {
-    role?: string;
-    tabIndex?: number;
-  };
+import * as React from 'react';
+import { cn } from '@/lib/utils';
 
 type PopoverContextValue = {
   open: boolean;
-  setOpen: (open: boolean) => void;
-  setContentNode: (node: HTMLDivElement | null) => void;
+  toggle: () => void;
+  close: () => void;
+  contentId: string;
+  rootRef: React.RefObject<HTMLDivElement | null>;
 };
 
 const PopoverContext = React.createContext<PopoverContextValue | null>(null);
 
-function mergeRefs<T>(...refs: Array<React.Ref<T> | undefined>) {
-  return (value: T | null) => {
-    for (const ref of refs) {
-      if (typeof ref === "function") {
-        ref(value);
-      } else if (ref) {
-        (ref as React.MutableRefObject<T | null>).current = value;
-      }
-    }
-  };
+function usePopover(): PopoverContextValue {
+  const value = React.useContext(PopoverContext);
+  if (!value) throw new Error('Popover components must be rendered inside Popover.');
+  return value;
 }
 
-const Popover = ({ children }: { children: React.ReactNode }) => {
+export function Popover({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = React.useState(false);
-  const contentRef = React.useRef<HTMLDivElement>(null);
-  const setContentNode = React.useCallback((node: HTMLDivElement | null) => {
-    contentRef.current = node;
-  }, []);
+  const rootRef = React.useRef<HTMLDivElement>(null);
+  const contentId = React.useId();
+  const close = React.useCallback(() => setOpen(false), []);
+  const toggle = React.useCallback(() => setOpen((value) => !value), []);
 
   React.useEffect(() => {
     if (!open) return;
-    const handleClick = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (contentRef.current?.contains(target)) return;
-      setOpen(false);
+    const onPointerDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) close();
     };
-    const handleKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setOpen(false);
-      }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      close();
+      rootRef.current?.querySelector<HTMLElement>('[aria-expanded="true"]')?.focus();
     };
-    document.addEventListener("mousedown", handleClick);
-    document.addEventListener("keydown", handleKey);
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
     return () => {
-      document.removeEventListener("mousedown", handleClick);
-      document.removeEventListener("keydown", handleKey);
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
     };
-  }, [open]);
+  }, [close, open]);
 
-  const value = React.useMemo(
-    () => ({ open, setOpen, setContentNode }),
-    [open, setContentNode]
-  );
-
+  const value = React.useMemo(() => ({ open, toggle, close, contentId, rootRef }), [open, toggle, close, contentId]);
   return (
     <PopoverContext.Provider value={value}>
-      <span className="relative inline-flex">{children}</span>
+      <div className="popover" ref={rootRef}>{children}</div>
     </PopoverContext.Provider>
   );
-};
+}
 
-type PopoverTriggerProps = React.HTMLAttributes<HTMLElement> & { asChild?: boolean };
-
-const PopoverTrigger = ({ asChild, children, ...props }: PopoverTriggerProps) => {
-  const ctx = React.useContext(PopoverContext);
-  if (!ctx) return <>{children}</>;
-  const { open, setOpen } = ctx;
-  const handleClick = (event: React.MouseEvent<HTMLElement>) => {
-    props.onClick?.(event);
-    setOpen(!open);
-  };
-  const handleKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
-    props.onKeyDown?.(event);
-    if (event.defaultPrevented) return;
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      setOpen(!open);
-    }
-    if (event.key === "Escape") {
-      setOpen(false);
-    }
+export function PopoverTrigger({
+  children,
+  asChild = false,
+  className,
+}: {
+  children: React.ReactNode;
+  asChild?: boolean;
+  className?: string;
+}) {
+  const { open, toggle, contentId } = usePopover();
+  const triggerProps = {
+    'aria-expanded': open,
+    'aria-controls': contentId,
+    'aria-haspopup': 'dialog' as const,
+    onClick: (event: React.MouseEvent<HTMLElement>) => {
+      if (asChild && React.isValidElement(children)) {
+        (children.props as React.HTMLAttributes<HTMLElement>).onClick?.(event as never);
+      }
+      if (!event.defaultPrevented) toggle();
+    },
   };
 
   if (asChild && React.isValidElement(children)) {
-    const child = children as React.ReactElement<PopoverTriggerChildProps>;
-    const childOnClick = child.props.onClick;
-    const childOnKeyDown = child.props.onKeyDown;
+    const child = children as React.ReactElement<React.HTMLAttributes<HTMLElement>>;
     return React.cloneElement(child, {
-      onClick: (event) => {
-        childOnClick?.(event);
-        if (event.defaultPrevented) return;
-        handleClick(event);
-      },
-      onKeyDown: (event) => {
-        childOnKeyDown?.(event);
-        if (event.defaultPrevented) return;
-        handleKeyDown(event);
-      },
-      role: child.props.role || "button",
-      tabIndex: child.props.tabIndex ?? 0,
-      "aria-haspopup": "dialog",
-      "aria-expanded": open,
+      ...triggerProps,
+      className: cn(child.props.className, className),
     });
   }
+  return <button type="button" className={cn('popover__trigger', className)} {...triggerProps}>{children}</button>;
+}
 
-  return (
-    <button
-      type="button"
-      onClick={handleClick}
-      onKeyDown={handleKeyDown}
-      aria-haspopup="dialog"
-      aria-expanded={open}
-      {...props}
-    >
-      {children}
-    </button>
-  );
-};
-
-type PopoverContentProps = React.HTMLAttributes<HTMLDivElement> & {
-  align?: "center" | "start" | "end";
-  sideOffset?: number;
-};
-
-const PopoverContent = React.forwardRef<HTMLDivElement, PopoverContentProps>(
-  ({ className, align = "center", sideOffset = 6, style, ...props }, ref) => {
-    const ctx = React.useContext(PopoverContext);
-    if (!ctx || !ctx.open) return null;
-    const { setContentNode } = ctx;
-    const alignment =
-      align === "start" ? "left-0" : align === "end" ? "right-0" : "left-1/2 -translate-x-1/2";
-
-    return (
-      <div
-        role="dialog"
-        aria-modal="false"
-        ref={mergeRefs(ref, setContentNode)}
-        className={cn(
-          "absolute top-full z-50 w-64 rounded-xl border bg-popover p-3 text-popover-foreground shadow-md outline-none",
-          "animate-in fade-in-0 zoom-in-95",
-          alignment,
-          className
-        )}
-        style={{ marginTop: sideOffset, ...style }}
-        {...props}
-      />
-    );
-  }
-);
-PopoverContent.displayName = "PopoverContent";
-
-export { Popover, PopoverTrigger, PopoverContent };
+export function PopoverContent({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  const { open, contentId } = usePopover();
+  if (!open) return null;
+  return <div id={contentId} role="dialog" className={cn('popover__content', className)}>{children}</div>;
+}

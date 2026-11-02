@@ -4,7 +4,6 @@ import React from 'react';
 import { InterlinearWordTooltip } from './InterlinearWordTooltip';
 import type { StudyPericope, StudyVerse } from '@/lib/study-api';
 import { isVerseInFocus } from '@/lib/study-utils';
-import { cn } from '@/lib/utils';
 
 type ParallelVerseGridProps = {
   verses: StudyVerse[];
@@ -41,14 +40,14 @@ export const ParallelVerseGrid = React.memo(function ParallelVerseGrid({
 
   if (verses.length === 0) {
     return (
-      <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+      <div className="study-empty">
         No verse text available for this chapter.
       </div>
     );
   }
 
   return (
-    <ol aria-label="Parallel chapter reader" className="divide-y divide-border/40">
+    <ol aria-label="Parallel chapter reader" className="study-verse-list">
       {verses.map((row) => {
         const inCitationFocus = isVerseInFocus(row.verse, focus);
         const inPericopeFocus =
@@ -61,20 +60,10 @@ export const ParallelVerseGrid = React.memo(function ParallelVerseGrid({
             key={row.verse}
             data-verse={row.verse}
             aria-current={inCitationFocus ? 'true' : undefined}
-            className={cn(
-              'scroll-mt-32 px-3 py-3 transition-colors sm:px-4',
-              inCitationFocus && 'border-l-2 border-l-primary bg-primary/[0.07]',
-              !inCitationFocus && inPericopeFocus && 'bg-primary/[0.03]'
-            )}
+            className={`study-verse-row${inCitationFocus ? ' is-citation-focus' : ''}${!inCitationFocus && inPericopeFocus ? ' is-pericope-focus' : ''}`}
           >
-            <div className="flex items-baseline gap-2">
-              <span
-                aria-hidden="true"
-                className={cn(
-                  'shrink-0 font-mono text-[11px] font-semibold',
-                  inCitationFocus ? 'text-primary' : 'text-muted-foreground/70'
-                )}
-              >
+            <div>
+              <span aria-hidden="true" className={`study-verse-number${inCitationFocus ? ' is-focused' : ''}`}>
                 {row.verse}
               </span>
               {inCitationFocus && (
@@ -82,36 +71,36 @@ export const ParallelVerseGrid = React.memo(function ParallelVerseGrid({
               )}
             </div>
 
-            <div className={cn('mt-1.5 grid gap-3', showSecondary && 'md:grid-cols-2 md:gap-4')}>
+            <div className={`study-verse-columns${showSecondary ? ' has-secondary' : ''}`}>
               <div>
-                <div className="mb-1 text-[10px] font-bold uppercase tracking-[0.1em] text-muted-foreground/60">
+                <div className="study-translation-label">
                   {primaryLabel}
                 </div>
                 <p
                   dir={isRtlPrimary ? 'rtl' : 'ltr'}
-                  className="bible-verse text-[15px] leading-relaxed text-foreground/90"
+                  className="bible-verse study-verse-text"
                 >
-                  {row.primary ?? <span className="text-muted-foreground/60">—</span>}
+                  {row.primary ?? <span className="muted-text">—</span>}
                 </p>
               </div>
               {showSecondary && (
                 <div>
-                  <div className="mb-1 text-[10px] font-bold uppercase tracking-[0.1em] text-muted-foreground/60">
+                  <div className="study-translation-label">
                     {secondaryLabel}
                   </div>
-                  <p className="bible-verse text-[15px] leading-relaxed text-foreground/80">
-                    {row.secondary ?? <span className="text-muted-foreground/60">—</span>}
+                  <p className="bible-verse study-verse-text">
+                    {row.secondary ?? <span className="muted-text">—</span>}
                   </p>
                 </div>
               )}
             </div>
 
             {showInterlinear && row.interlinear.length > 0 && (
-              <div className="mt-2 rounded-lg border border-border/40 bg-muted/20 p-2">
-                <div className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.1em] text-muted-foreground/60">
+              <div className="study-interlinear">
+                <div className="study-translation-label">
                   Original language
                 </div>
-                <p className="flex flex-wrap gap-x-1.5 gap-y-1 text-[15px] leading-relaxed">
+                <p className="study-interlinear__words">
                   {row.interlinear.map((token, idx) => (
                     <InterlinearWordTooltip
                       key={`${token.strongs}-${idx}`}
