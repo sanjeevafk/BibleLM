@@ -18,6 +18,19 @@ export function resolveDatasetPath(...segments: string[]): string {
   return path.join(/* turbopackIgnore: true */ process.cwd(), 'data', ...segments);
 }
 
+let fsAvailable: boolean | null = null;
+
+async function isFsAvailable(): Promise<boolean> {
+  if (fsAvailable !== null) return fsAvailable;
+  try {
+    await fs.access(resolveDatasetPath('data'));
+    fsAvailable = true;
+  } catch {
+    fsAvailable = false;
+  }
+  return fsAvailable;
+}
+
 async function fileExists(filePath: string): Promise<boolean> {
   try {
     await fs.access(filePath);
@@ -28,16 +41,19 @@ async function fileExists(filePath: string): Promise<boolean> {
 }
 
 async function resolveDatasetFilePath(candidates: string[]): Promise<string | null> {
+  if (!(await isFsAvailable())) {
+    return null;
+  }
+
   for (const candidate of candidates) {
-    if (await fileExists(candidate)) {
-      return candidate;
-    }
-    if (await fileExists(`${candidate}.br`)) {
-      return `${candidate}.br`;
-    }
-    if (await fileExists(`${candidate}.gz`)) {
-      return `${candidate}.gz`;
-    }
+    const [raw, br, gz] = await Promise.all([
+      fileExists(candidate),
+      fileExists(`${candidate}.br`),
+      fileExists(`${candidate}.gz`),
+    ]);
+    if (raw) return candidate;
+    if (br) return `${candidate}.br`;
+    if (gz) return `${candidate}.gz`;
   }
 
   return null;

@@ -7,29 +7,31 @@
  */
 
 import { createHash, randomUUID } from 'crypto';
-import { buildCacheKey, getCachedResponse, setCachedResponse } from '@/lib/cache';
-import { generateWithFallback } from '@/lib/llm-fallback';
-import { validateDataIntegrity } from '@/lib/validate-data';
-import type { VerseContext } from '@/lib/bible-fetch';
-import { ENABLE_RETRIEVAL_DEBUG } from '@/lib/feature-flags';
-import { inMemoryRateLimit } from '@/lib/rate-limit-memory';
-import { retrieveContextForQuery } from '@/lib/retrieval';
+import { buildCacheKey, getCachedResponse, setCachedResponse } from '../../lib/cache';
+import { generateWithFallback } from '../../lib/llm-fallback';
+import { validateDataIntegrity } from '../../lib/validate-data';
+import type { VerseContext } from '../../lib/bible-fetch';
+import { ENABLE_RETRIEVAL_DEBUG } from '../../lib/feature-flags';
+import { inMemoryRateLimit } from '../../lib/rate-limit-memory';
+import { retrieveContextForQuery } from '../../lib/retrieval';
 import {
   type StructuredChatResponse,
-} from '@/lib/verse-response';
+} from '../../lib/verse-response';
 
 import { getRateLimitKey } from '../lib/ip-utils';
-import { rustScrubCitations as scrubInvalidCitations } from '@/lib/rust-bridge';
+import { rustScrubCitations as scrubInvalidCitations } from '../../lib/rust-bridge';
 import {
   normalizeResponseContent,
   buildStructuredResponsePayload,
   ensureFallbackBanner,
+  formatDirectScriptureResponse,
   logContextUtilizationDiagnostics,
   streamTextFromContent,
 } from '../lib/response-normalizer';
 import { parseChatRequest } from '../lib/validation';
 import { buildRetrievalPrompt, appendConversationHistory } from '../lib/prompt-builder';
 import { classifyAndRewriteQuery } from '../lib/query-classifier';
+import { classifyAndExpand } from '../../lib/query-utils';
 import type { WorkerEnv } from '../types';
 
 // ---------------------------------------------------------------------------
@@ -44,10 +46,14 @@ function getSecondaryModel(): string {
   return process.env.GROQ_SECONDARY_MODEL || 'openai/gpt-oss-120b';
 }
 
-function getCacheModelCandidates(): string[] {
+function getCacheModelCandidates(isDirectRef = false): string[] {
+  if (isDirectRef) {
+    return ['scripture-engine:instant'];
+  }
   return [
     `groq:${getPrimaryModel()}`,
     `groq:${getSecondaryModel()}`,
+    'cloudflare:@cf/meta/llama-3.1-8b-instruct',
     'context-only',
   ];
 }
@@ -187,9 +193,10 @@ function normalizeModelId(modelUsed: string | undefined): string {
 async function findPreferredCachedResponse(
   query: string,
   translation: string,
-  historyHash?: string
+  historyHash?: string,
+  isDirectRef = false
 ): Promise<CacheLookupResult | null> {
-  const cacheCandidates = getCacheModelCandidates().map((modelKey) => ({
+  const cacheCandidates = getCacheModelCandidates(isDirectRef).map((modelKey) => ({
     modelKey,
     cacheKey: buildCacheKey({ query, translation, model: modelKey, historyHash }),
   }));
@@ -321,18 +328,38 @@ async function executeUncachedPipeline(options: {
   const prompt = appendConversationHistory(finalPrompt, options.modelHistory);
   pipelineMetrics.prompt_build_ms = roundLatencyMs(performance.now() - promptBuildStartedAt);
 
-  const generation = await generateWithFallback(prompt, {
-    maxTokens: 1200,
-    temperature: 0.1,
-    onTiming: (durationMs) => { pipelineMetrics.llm_ms = roundLatencyMs(durationMs); },
-  });
+  const { intent } = classifyAndExpand(options.query);
+  const isDirectReference = !hasHistory && intent === 'DIRECT_REFERENCE' && verses.length > 0;
+
+  let rawContent: string;
+  let modelUsed: string;
+  let preferredChunks: string[] | undefined;
+  let finalFallback = false;
+
+  if (isDirectReference) {
+    modelUsed = 'scripture-engine:instant';
+    rawContent = formatDirectScriptureResponse(verses, options.requestedTranslation);
+    preferredChunks = [rawContent];
+    pipelineMetrics.llm_ms = 0;
+  } else {
+    const generation = await generateWithFallback(prompt, {
+      maxTokens: 1200,
+      temperature: 0.1,
+      aiBinding: options.aiBinding,
+      onTiming: (durationMs) => { pipelineMetrics.llm_ms = roundLatencyMs(durationMs); },
+    });
+    rawContent = generation.content;
+    modelUsed = generation.modelUsed;
+    preferredChunks = generation.chunks;
+    finalFallback = generation.finalFallback === true;
+  }
 
   const postNormalizeStartedAt = performance.now();
-  const normalizedModelUsed = normalizeModelId(generation.modelUsed);
+  const normalizedModelUsed = normalizeModelId(modelUsed);
   const fallbackUsed = normalizedModelUsed === 'context-only';
-  const finalFallback = generation.finalFallback === true || normalizedModelUsed === 'context-only';
+  finalFallback = finalFallback || fallbackUsed;
   const normalizedContent = scrubInvalidCitations(
-    normalizeResponseContent(generation.content, verses),
+    normalizeResponseContent(rawContent, verses),
     verses
   );
   const streamedContent = ensureFallbackBanner(normalizedContent, normalizedModelUsed, fallbackUsed, finalFallback);
@@ -362,7 +389,7 @@ async function executeUncachedPipeline(options: {
   return {
     normalizedResponse,
     finalPrompt,
-    preferredChunks: generation.chunks,
+    preferredChunks,
     fallbackUsed,
     finalFallback,
     pipelineMetrics,
@@ -454,11 +481,13 @@ export async function POST(req: Request, env?: WorkerEnv) {
     }
 
     const historyHash = modelHistory.length > 0 ? hashModelHistory(modelHistory) : undefined;
+    const { intent } = classifyAndExpand(query);
+    const isDirectRef = modelHistory.length === 0 && intent === 'DIRECT_REFERENCE';
 
     let cached = null as Awaited<ReturnType<typeof getCachedResponse>>;
     let cachedKey: string | null = null;
     const cacheLookupStartedAt = performance.now();
-    const preferredCachedResult = await findPreferredCachedResponse(query, requestedTranslation, historyHash);
+    const preferredCachedResult = await findPreferredCachedResponse(query, requestedTranslation, historyHash, isDirectRef);
     if (preferredCachedResult) {
       cached = preferredCachedResult.response;
       cachedKey = preferredCachedResult.cacheKey;

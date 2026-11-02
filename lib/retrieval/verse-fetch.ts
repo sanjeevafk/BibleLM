@@ -289,13 +289,15 @@ export async function fetchVersesByIds(verseIds: string[], translation: string):
 
 export async function applyTranslationOverride(verses: VerseContext[], translation: string): Promise<VerseContext[]> {
   if (!LOCAL_TRANSLATIONS.has(translation)) return verses;
-  for (const verse of verses) {
-    const text = await getTranslationVerse(verse.reference, translation);
-    if (text) {
-      verse.text = text;
-      verse.translation = translation;
-    }
-  }
+  await Promise.all(
+    verses.map(async (verse) => {
+      const text = await getTranslationVerse(verse.reference, translation);
+      if (text) {
+        verse.text = text;
+        verse.translation = translation;
+      }
+    })
+  );
   return verses;
 }
 
@@ -517,22 +519,30 @@ export async function retrieveContextViaApis(
   addPriority(8, ['false witness', 'perjury', 'lie in court', 'slander']);
   addPriority(9, ['covet', 'coveting', 'envy your neighbor', 'envy thy neighbor']);
 
-  if (prioritizedRefs.length > 0) {
-    const hydrated = await fetchVersesByIds(prioritizedRefs, translation);
-    // Unshift in reverse order so the ones matched first appear first in the final array
-    for (const v of hydrated.slice().reverse()) {
-      if (!verses.some(existing => existing.reference === v.reference)) {
-        verses.unshift(v);
+  const freedomKeywords = ['slavery', 'slave', 'enslaved', 'servant', 'bondservant', 'bond servant', 'bondage', 'doulos', 'freedom from'];
+  const needsPrioritized = prioritizedRefs.length > 0;
+  const needsFreedom = freedomKeywords.some((k) => normalizedQuery.includes(k));
+
+  if (needsPrioritized || needsFreedom) {
+    const [hydrated, hydratedFreedom] = await Promise.all([
+      needsPrioritized ? fetchVersesByIds(prioritizedRefs, translation) : Promise.resolve([]),
+      needsFreedom ? fetchVersesByIds(freedomFromSlaveryVerses, translation) : Promise.resolve([]),
+    ]);
+
+    if (hydratedFreedom.length > 0) {
+      for (const v of hydratedFreedom.slice().reverse()) {
+        if (!verses.some(existing => existing.reference === v.reference)) {
+          verses.unshift(v);
+        }
       }
     }
-  }
 
-  const freedomKeywords = ['slavery', 'slave', 'enslaved', 'servant', 'bondservant', 'bond servant', 'bondage', 'doulos', 'freedom from'];
-  if (freedomKeywords.some((k) => normalizedQuery.includes(k))) {
-    const hydratedFreedom = await fetchVersesByIds(freedomFromSlaveryVerses, translation);
-    for (const v of hydratedFreedom.slice().reverse()) {
-      if (!verses.some(existing => existing.reference === v.reference)) {
-        verses.unshift(v);
+    if (hydrated.length > 0) {
+      // Unshift in reverse order so the ones matched first appear first in the final array
+      for (const v of hydrated.slice().reverse()) {
+        if (!verses.some(existing => existing.reference === v.reference)) {
+          verses.unshift(v);
+        }
       }
     }
   }

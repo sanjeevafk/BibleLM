@@ -1,13 +1,14 @@
-import { validateDataIntegrity } from '@/lib/validate-data';
-import { retrieveContextForQuery } from '@/lib/retrieval';
-import { generateWithFallback } from '@/lib/llm-fallback';
-import { rustScrubCitations as scrubInvalidCitations } from '@/lib/rust-bridge';
-import { normalizeResponseContent } from '../lib/response-normalizer';
+import { validateDataIntegrity } from '../../lib/validate-data';
+import { retrieveContextForQuery } from '../../lib/retrieval';
+import { generateWithFallback } from '../../lib/llm-fallback';
+import { rustScrubCitations as scrubInvalidCitations } from '../../lib/rust-bridge';
+import { normalizeResponseContent, formatDirectScriptureResponse } from '../lib/response-normalizer';
 import { buildRetrievalPrompt, appendConversationHistory } from '../lib/prompt-builder';
 import { parseChatRequest } from '../lib/validation';
 import { classifyAndRewriteQuery } from '../lib/query-classifier';
+import { classifyAndExpand } from '../../lib/query-utils';
 import { createHash, timingSafeEqual } from 'crypto';
-import { inMemoryRateLimit } from '@/lib/rate-limit-memory';
+import { inMemoryRateLimit } from '../../lib/rate-limit-memory';
 import { getRateLimitKey } from '../lib/ip-utils';
 import type { RateLimitBinding, WorkerEnv } from '../types';
 
@@ -102,12 +103,12 @@ export async function handleEvaluate(req: Request, env?: WorkerEnv) {
     if (!hasHistory) {
       verses = await retrieveContextForQuery(query, requestedTranslation, undefined, {
         requestId: crypto.randomUUID(),
-      });
+      }, { aiBinding: env?.AI });
     } else {
       const [speculativeVerses, classification] = await Promise.all([
         retrieveContextForQuery(query, requestedTranslation, undefined, {
           requestId: crypto.randomUUID(),
-        }).catch((err) => {
+        }, { aiBinding: env?.AI }).catch((err) => {
           console.warn('[evaluate] Speculative retrieval failed:', err);
           return [];
         }),
@@ -127,26 +128,42 @@ export async function handleEvaluate(req: Request, env?: WorkerEnv) {
       ) {
         verses = await retrieveContextForQuery(classification.searchQuery, requestedTranslation, undefined, {
           requestId: crypto.randomUUID(),
-        });
+        }, { aiBinding: env?.AI });
       } else {
         verses = speculativeVerses;
       }
     }
 
-    const { finalPrompt } = buildRetrievalPrompt(query, verses, requestedTranslation, {
-      allowGeneralKnowledge,
-    });
-    const prompt = appendConversationHistory(finalPrompt, modelHistory);
+    const { intent } = classifyAndExpand(query);
+    const isDirectReference = !hasHistory && intent === 'DIRECT_REFERENCE' && verses.length > 0;
 
-    const generation = await generateWithFallback(prompt, {
-      maxTokens: 900,
-      temperature: 0.1,
-    });
+    let answer: string;
+    let modelUsed: string;
 
-    const answer = scrubInvalidCitations(
-      normalizeResponseContent(generation.content, verses),
-      verses
-    );
+    if (isDirectReference) {
+      modelUsed = 'scripture-engine:instant';
+      const rawContent = formatDirectScriptureResponse(verses, requestedTranslation);
+      answer = scrubInvalidCitations(
+        normalizeResponseContent(rawContent, verses),
+        verses
+      );
+    } else {
+      const { finalPrompt } = buildRetrievalPrompt(query, verses, requestedTranslation, {
+        allowGeneralKnowledge,
+      });
+      const prompt = appendConversationHistory(finalPrompt, modelHistory);
+
+      const generation = await generateWithFallback(prompt, {
+        maxTokens: 900,
+        temperature: 0.1,
+      });
+
+      answer = scrubInvalidCitations(
+        normalizeResponseContent(generation.content, verses),
+        verses
+      );
+      modelUsed = generation.modelUsed ?? 'unknown';
+    }
 
     const contexts: string[] = verses.map((v) => {
       const lines = [`Reference: ${v.reference}`, `Text (${v.translation || requestedTranslation}): ${v.text}`];
@@ -162,7 +179,7 @@ export async function handleEvaluate(req: Request, env?: WorkerEnv) {
         translation: v.translation || requestedTranslation,
         isCrossReference: v.isCrossReference ?? false,
       })),
-      model: generation.modelUsed ?? 'unknown',
+      model: modelUsed,
       translation: requestedTranslation,
     }, { status: 200 });
   } catch (e: unknown) {

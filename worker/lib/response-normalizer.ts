@@ -9,15 +9,15 @@
  */
 
 import { simulateReadableStream, streamText } from 'ai';
-import type { VerseContext } from '@/lib/bible-fetch';
+import type { VerseContext } from '../../lib/bible-fetch';
 import {
   buildStructuredVerseResponse,
   compactStructuredChatResponse,
   normalizeOriginalLanguageEntries,
   type StructuredChatResponse,
-} from '@/lib/verse-response';
-import { expandCitationReference, buildCitationWhitelist } from '@/lib/prompts';
-import { ENABLE_RETRIEVAL_DEBUG } from '@/lib/feature-flags';
+} from '../../lib/verse-response';
+import { expandCitationReference, buildCitationWhitelist } from '../../lib/prompts';
+import { ENABLE_RETRIEVAL_DEBUG } from '../../lib/feature-flags';
 
 const DEBUG_LLM = ENABLE_RETRIEVAL_DEBUG;
 
@@ -35,6 +35,36 @@ export function ensureFallbackBanner(
   const banner = `Using fallback model: ${modelUsed} due to rate limits / availability`;
   if (content.startsWith(banner)) return content;
   return `${banner}\n\n${content}`;
+}
+
+// ---------------------------------------------------------------------------
+// Zero-LLM direct scripture response formatter
+// ---------------------------------------------------------------------------
+
+export function formatDirectScriptureResponse(
+  verses: VerseContext[],
+  translation: string
+): string {
+  const parts: string[] = [];
+
+  for (const verse of verses) {
+    const trans = verse.translation || translation;
+    parts.push(`- **${verse.reference} (${trans})**: "${verse.text.trim()}"`);
+
+    const origEntries = normalizeOriginalLanguageEntries(verse.original);
+    if (origEntries.length > 0) {
+      const origLines = origEntries.slice(0, 6).map((entry) => {
+        const lang = entry.strongs.toUpperCase().startsWith('H') ? 'Hebrew' : 'Greek';
+        const label = entry.transliteration
+          ? `${lang}: \`${entry.word}\` (${entry.strongs}; ${entry.transliteration})`
+          : `${lang}: \`${entry.word}\` (${entry.strongs})`;
+        return `- ${label}\n  Meaning: ${entry.meaning}`;
+      });
+      parts.push(`**Original language details:**\n${origLines.join('\n')}`);
+    }
+  }
+
+  return parts.join('\n\n');
 }
 
 // ---------------------------------------------------------------------------

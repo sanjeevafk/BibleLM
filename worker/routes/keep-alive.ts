@@ -1,4 +1,4 @@
-import { inMemoryRateLimit } from '@/lib/rate-limit-memory';
+import { inMemoryRateLimit } from '../../lib/rate-limit-memory';
 import { getRateLimitKey } from '../lib/ip-utils';
 import type { WorkerEnv } from '../types';
 

@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import type { VerseContext } from './bible-fetch';
+import { extractDirectReferences } from './retrieval/verse-fetch';
 
 const DEFAULT_RESPONSE_CACHE_TTL_SECONDS = 259200; // 72 hours
 const DEFAULT_RETRIEVAL_CACHE_TTL_SECONDS = 3600; // 1 hour
@@ -50,17 +51,37 @@ type RetrievalContextCacheKeyInput = {
   version: string;
 };
 
-function buildCacheKey({ query, translation, model, historyHash }: CacheKeyInput): string {
-  const input = `${query}\u0000${translation}\u0000${model}${historyHash ? `\u0000${historyHash}` : ''}`;
-  return crypto.createHash('sha256').update(input).digest('hex');
-}
-
 const MAX_CACHE_KEY_QUERY_CHARS = 200;
 
 function normalizeCacheQuery(query: string): { normalized: string; hash: string } {
-  const normalized = query.trim().replace(/\s+/g, ' ').toLowerCase().slice(0, MAX_CACHE_KEY_QUERY_CHARS);
+  let cleaned = query.trim().replace(/\s+/g, ' ').toLowerCase();
+
+  if (cleaned.length <= 80) {
+    const formattedRefSpacing = cleaned
+      .replace(/\b([a-z]+)\s*(\d+)\s*:\s*(\d+)\b/gi, '$1 $2:$3')
+      .replace(/\b([a-z]+)\s*(\d+)\s+(\d+)\b/gi, '$1 $2:$3');
+    const directRefs = extractDirectReferences(formattedRefSpacing);
+    if (directRefs.length === 1 && !directRefs[0].endVerse) {
+      const isPureRefQuery =
+        /^(?:what (?:is|does|are)|read|show me|look up|give me|tell me|verse)?\s*[a-z0-9\s:]+(?:\s+say)?$/i.test(cleaned) &&
+        cleaned.length <= 50;
+      if (isPureRefQuery) {
+        cleaned = `canon:${directRefs[0].book.toUpperCase()} ${directRefs[0].chapter}:${directRefs[0].verse}`;
+      }
+    }
+  }
+
+  const normalized = cleaned.slice(0, MAX_CACHE_KEY_QUERY_CHARS);
   const hash = crypto.createHash('sha256').update(normalized).digest('hex').slice(0, 16);
   return { normalized, hash };
+}
+
+function buildCacheKey({ query, translation, model, historyHash }: CacheKeyInput): string {
+  const { normalized } = normalizeCacheQuery(query);
+  const normalizedTranslation = (translation || 'BSB').trim().toUpperCase();
+  const normalizedModel = (model || '').trim().toLowerCase();
+  const input = `${normalized}\u0000${normalizedTranslation}\u0000${normalizedModel}${historyHash ? `\u0000${historyHash}` : ''}`;
+  return crypto.createHash('sha256').update(input).digest('hex');
 }
 
 function buildRetrievalContextCacheKey({

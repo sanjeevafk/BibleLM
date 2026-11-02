@@ -6,6 +6,8 @@ type FallbackOptions = {
   temperature?: number;
   apiKey?: string;
   fallbackContent?: string;
+  /** Cloudflare Workers AI binding for zero-config native LLM fallback */
+  aiBinding?: unknown;
   onChunk?: (chunk: string) => void | Promise<void>;
   onTiming?: (durationMs: number) => void;
 };
@@ -187,51 +189,77 @@ export async function generateWithFallback(
     const temperature = options.temperature ?? DEFAULT_TEMPERATURE;
     const groqApiKey = options.apiKey || process.env.GROQ_API_KEY;
 
-    if (!groqApiKey) {
-      throw new Error('GROQ_API_KEY missing');
-    }
+    if (groqApiKey) {
+      const groq = createGroq({ apiKey: groqApiKey });
+      const groqModels = [GROQ_PRIMARY_MODEL, GROQ_SECONDARY_MODEL];
 
-    const groq = createGroq({ apiKey: groqApiKey });
-    const groqModels = [GROQ_PRIMARY_MODEL, GROQ_SECONDARY_MODEL];
+      for (const modelName of groqModels) {
+        try {
+          const groqStream = streamText({
+            model: groq(modelName),
+            prompt,
+            temperature,
+            maxOutputTokens: maxTokens,
+            frequencyPenalty: 0.3,
+            presencePenalty: 0.2,
+          });
 
-    for (const modelName of groqModels) {
-      try {
-        const groqStream = streamText({
-          model: groq(modelName),
-          prompt,
-          temperature,
-          maxOutputTokens: maxTokens,
-          frequencyPenalty: 0.3,
-          presencePenalty: 0.2,
-        });
+          const chunks: string[] = [];
+          for await (const chunk of (await groqStream).textStream) {
+            chunks.push(chunk);
+            options.onChunk?.(chunk);
+          }
 
-        const chunks: string[] = [];
-        for await (const chunk of (await groqStream).textStream) {
-          chunks.push(chunk);
-          options.onChunk?.(chunk);
-        }
-
-        const text = chunks.join('');
-        if (text) {
-          console.log(`[llm] Using Groq: ${modelName}`);
-          return { type: 'content', content: text, modelUsed: `groq:${modelName}`, chunks };
-        }
-        // Empty output: try next model before falling back to context-only.
-        console.warn(`[llm] Groq returned empty text (${modelName}); trying next model.`);
-        continue;
-      } catch (error) {
-        console.warn('[llm] Groq error (%s):', modelName, error);
-        if (isAuthError(error)) {
-          // Misconfiguration — retrying another model won't help.
+          const text = chunks.join('');
+          if (text) {
+            console.log(`[llm] Using Groq: ${modelName}`);
+            return { type: 'content', content: text, modelUsed: `groq:${modelName}`, chunks };
+          }
+          // Empty output: try next model before falling back to context-only.
+          console.warn(`[llm] Groq returned empty text (${modelName}); trying next model.`);
+          continue;
+        } catch (error) {
+          console.warn('[llm] Groq error (%s):', modelName, error);
+          if (isAuthError(error)) {
+            // Misconfiguration — retrying another model won't help.
+            break;
+          }
+          if (isRetryableError(error)) {
+            // Quota, 5xx, timeout, network: try the secondary model.
+            continue;
+          }
+          // For other errors, break and hit the fail-safe.
           break;
         }
-        if (isRetryableError(error)) {
-          // Quota, 5xx, timeout, network: try the secondary model.
-          continue;
-        }
-        // For other errors, break and hit the fail-safe.
-        break;
       }
+    }
+
+    // Workers AI native fallback if available on Cloudflare Workers
+    if (options.aiBinding && typeof (options.aiBinding as { run?: unknown }).run === 'function') {
+      try {
+        console.log('[llm] Groq unavailable; attempting Workers AI fallback (@cf/meta/llama-3.1-8b-instruct)...');
+        const aiBinding = options.aiBinding as { run: (model: string, input: unknown) => Promise<{ response?: string }> };
+        const res = await aiBinding.run('@cf/meta/llama-3.1-8b-instruct', {
+          prompt,
+          max_tokens: maxTokens,
+        });
+        if (res?.response) {
+          console.log('[llm] Workers AI generation succeeded');
+          options.onChunk?.(res.response);
+          return {
+            type: 'content',
+            content: res.response,
+            modelUsed: 'cloudflare:@cf/meta/llama-3.1-8b-instruct',
+            chunks: [res.response],
+          };
+        }
+      } catch (workersAiErr) {
+        console.warn('[llm] Workers AI fallback failed:', workersAiErr);
+      }
+    }
+
+    if (!groqApiKey && !options.aiBinding) {
+      throw new Error('GROQ_API_KEY missing');
     }
 
     // If we reach here, both Groq models failed or were unavailable.

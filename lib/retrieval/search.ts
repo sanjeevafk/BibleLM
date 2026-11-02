@@ -21,9 +21,9 @@ import {
   TSK_CONFIG,
 } from './types';
 import { expandTheologicalQuery } from './synonyms';
-import { embedQuery, rankSemanticFromQueryEmbedding, rankWithLLMReranker } from './semantic';
+import { searchSemanticCandidates } from './semantic';
+import type { WorkersAiBinding } from './reranker';
 import { tokenizeFallbackQuery } from './verse-utils';
-import { getTranslationVerse } from '../translations';
 import { rustSearch } from '../rust-bridge';
 
 let bm25Engine: BM25Engine | null = null;
@@ -48,17 +48,7 @@ export async function getBM25Engine(): Promise<BM25Engine> {
         // import — handled once by the Next.js bundler, not on every cold start).
         const state = (await import('../../data/bm25-state.json')).default;
 
-        // Build a lean doc proxy: id -> { id, text: '' }.
-        // Phrase boost in bm25.ts only fires when text is non-empty, so scoring
-        // still works correctly; the phrase boost is skipped for these stubs,
-        // which is acceptable for the cold path (a warm cache or full-index
-        // fallback provides text when phrase precision is critical).
-        const docProxy: Record<string, { text: string }> = {};
-        for (const id of Object.keys((state as any).docLengths ?? {})) {
-          docProxy[id] = { text: '' };
-        }
-
-        engine = BM25Engine.createFromState(state, docProxy, {
+        engine = BM25Engine.createFromState(state, undefined, {
           k1: RETRIEVAL_CONFIG.bm25.k1,
           b: RETRIEVAL_CONFIG.bm25.b,
           phraseBoost: RETRIEVAL_CONFIG.bm25.phraseBoost,
@@ -155,24 +145,25 @@ function roundRetrievalDiagnostic(value: number): number {
 }
 
 function fuseWithRrf(lexical: RankedVerse[], semantic: RankedVerse[], rrfK: number): RankedVerse[] {
-  const lexicalRankMap = new Map<string, number>();
-  const semanticRankMap = new Map<string, number>();
+  const lexicalById = new Map(lexical.map((hit) => [hit.verseId.trim().toUpperCase(), hit]));
+  const semanticById = new Map(semantic.map((hit) => [hit.verseId.trim().toUpperCase(), hit]));
+  const lexicalRanks = new Map(lexical.map((hit, index) => [hit.verseId.trim().toUpperCase(), index + 1]));
+  const semanticRanks = new Map(semantic.map((hit, index) => [hit.verseId.trim().toUpperCase(), index + 1]));
+  const verseIds = new Set([...lexicalById.keys(), ...semanticById.keys()]);
 
-  lexical.forEach((hit, index) => lexicalRankMap.set(hit.verseId, index + 1));
-  semantic.forEach((hit, index) => semanticRankMap.set(hit.verseId, index + 1));
-
-  const fused = lexical.map((hit) => {
-    const lexicalRank = lexicalRankMap.get(hit.verseId) ?? Number.MAX_SAFE_INTEGER;
-    const semanticRank = semanticRankMap.get(hit.verseId);
-    const lexicalContribution = 1 / (rrfK + lexicalRank);
-    const semanticContribution = semanticRank ? 1 / (rrfK + semanticRank) : 0;
+  return Array.from(verseIds, (verseId) => {
+    const lexicalHit = lexicalById.get(verseId);
+    const semanticHit = semanticById.get(verseId);
+    const lexicalRank = lexicalRanks.get(verseId) ?? 0;
+    const semanticRank = semanticRanks.get(verseId) ?? 0;
     return {
-      ...hit,
-      score: lexicalContribution + semanticContribution,
+      ...(lexicalHit ?? semanticHit!),
+      rankLexical: lexicalHit?.rankLexical ?? Number.MAX_SAFE_INTEGER,
+      score:
+        (lexicalRank ? 1 / (rrfK + lexicalRank) : 0) +
+        (semanticRank ? 1 / (rrfK + semanticRank) : 0),
     };
-  });
-
-  return fused.sort((a, b) => b.score - a.score);
+  }).sort((a, b) => b.score - a.score || a.verseId.localeCompare(b.verseId));
 }
 
 function computeRetrievalEntropy(scored: RankedVerse[]): number {
@@ -262,12 +253,18 @@ export function clampTopK(topK?: number): number {
 }
 
 // ---------------------------------------------------------------------------
-// Hybrid search (lexical only for now — semantic search is a future upgrade)
+// Hybrid search combines BM25 with optional Turso vector candidates.
 // ---------------------------------------------------------------------------
 
 export async function hybridSearch(
   query: string,
-  options?: { topK?: number; translation?: string; negationHints?: NegationHint[]; topicalExpansionMode?: boolean },
+  options?: {
+    topK?: number;
+    translation?: string;
+    negationHints?: NegationHint[];
+    topicalExpansionMode?: boolean;
+    aiBinding?: WorkersAiBinding | null;
+  },
   debugState?: RetrievalDebugState
 ): Promise<VerseResult[]> {
   const topK = clampTopK(options?.topK);
@@ -280,18 +277,17 @@ export async function hybridSearch(
   });
   const queryWordCount = query.trim().split(/\s+/).filter(Boolean).length;
   const WORD_COUNT_GATE = 4;
-  const semanticEligible = ENABLE_SEMANTIC_RERANKER && queryWordCount >= WORD_COUNT_GATE;
+  const semanticEligible =
+    ENABLE_SEMANTIC_RERANKER &&
+    queryWordCount >= WORD_COUNT_GATE &&
+    typeof options?.aiBinding?.run === 'function';
 
   const bm25Promise = rustSearch(expandedQuery, RETRIEVAL_CONFIG.bm25.candidateLimit).then((hits) =>
     hits.map((h) => ({ doc: { id: h.verseId, text: '' }, score: h.score }))
   );
-  const queryEmbeddingPromise = semanticEligible ? embedQuery(query) : Promise.resolve(null);
-  const [bm25Hits, queryEmbedding] = await Promise.all([bm25Promise, queryEmbeddingPromise]);
+  const bm25Hits = await bm25Promise;
 
-
-
-
-  if (bm25Hits.length === 0) {
+  if (bm25Hits.length === 0 && !semanticEligible) {
     if (debugState) {
       addRetrievalStageTrace(debugState, { stage: 'bm25_search', action: 'no_match', query });
       debugState.hybridTopKRefs = [];
@@ -310,9 +306,7 @@ export async function hybridSearch(
     rankLexical: index + 1,
   }));
 
-  // Phase 3: Conditional Semantic Re-ranking.
-  // Semantics is eligible by word-count and feature flag, then activated only
-  // when BM25 confidence gap indicates ambiguity.
+  // Use vector candidates only when the feature is enabled and BM25 is uncertain.
   const RELATIVE_GAP_THRESHOLD = 0.15;
 
   const normTop1 = scored[0]?.score ?? 0;                   // Already min-max normalised → [0, 1]
@@ -322,37 +316,23 @@ export async function hybridSearch(
   let finalRanked = scored;
   let semanticTriggered = false;
 
-  if (semanticEligible && relativeGap < RELATIVE_GAP_THRESHOLD) {
+  if (semanticEligible && (scored.length === 0 || relativeGap < RELATIVE_GAP_THRESHOLD)) {
     semanticTriggered = true;
-    const verseTexts = new Map<string, string>();
-    await Promise.all(
-      bm25Hits.slice(0, 20).map(async (h) => {
-        if (h.doc.text && h.doc.text.trim().length > 0) {
-          verseTexts.set(h.doc.id, h.doc.text);
-        } else {
-          const text = await getTranslationVerse(h.doc.id, translation);
-          if (text) {
-            verseTexts.set(h.doc.id, text);
-          }
-        }
-      })
+    const semanticRanked = await searchSemanticCandidates(
+      query,
+      Math.max(topK, RETRIEVAL_CONFIG.bm25.candidateLimit),
+      options?.aiBinding
     );
-
-    let semanticRanked: RankedVerse[] = [];
-    if (queryEmbedding) {
-      semanticRanked = await rankSemanticFromQueryEmbedding(queryEmbedding, scored, verseTexts);
+    if (semanticRanked.length > 0) {
+      finalRanked = fuseWithRrf(scored, semanticRanked, RETRIEVAL_CONFIG.rrf.k);
     }
-    if (!semanticRanked || semanticRanked.length === 0 || semanticRanked === scored) {
-      semanticRanked = await rankWithLLMReranker(query, scored, verseTexts);
-    }
-    finalRanked = fuseWithRrf(scored, semanticRanked, RETRIEVAL_CONFIG.rrf.k);
   }
 
 
 
-  if (scored.length === 0) {
+  if (finalRanked.length === 0) {
     if (debugState) {
-      addRetrievalStageTrace(debugState, { stage: 'lexical_search', action: 'no_match', query });
+      addRetrievalStageTrace(debugState, { stage: 'hybrid_search', action: 'no_match', query });
       debugState.hybridTopKRefs = [];
     }
     return [];
@@ -360,7 +340,7 @@ export async function hybridSearch(
 
   if (debugState) {
     addRetrievalStageTrace(debugState, {
-      stage: 'bm25_search', action: 'applied', query,
+      stage: 'bm25_search', action: scored.length > 0 ? 'applied' : 'no_match', query,
       candidate_count: scored.length, limit: RETRIEVAL_CONFIG.bm25.candidateLimit,
       semantic_triggered: semanticTriggered,
     });
@@ -369,7 +349,7 @@ export async function hybridSearch(
 
       debugState.candidateTraces.set(hit.verseId, {
         reference: hit.verseId,
-        lexical_rank: hit.rankLexical,
+        lexical_rank: hit.rankLexical < Number.MAX_SAFE_INTEGER ? hit.rankLexical : null,
         final_score: roundRetrievalDiagnostic(hit.score),
         final_rank: index < topK ? index + 1 : null,
       });

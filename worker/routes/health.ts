@@ -1,4 +1,4 @@
-import { validateDataIntegrity } from '@/lib/validate-data';
+import { validateDataIntegrity } from '../../lib/validate-data';
 
 /**
  * GET /api/health — lightweight liveness probe for Cloudflare Workers / orchestrators.
