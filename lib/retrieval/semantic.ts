@@ -7,6 +7,7 @@ import type { WorkersAiBinding } from './reranker';
 const EMBEDDING_MODEL = '@cf/baai/bge-large-en-v1.5';
 const EMBEDDING_DIMENSIONS = 1024;
 const VECTOR_INDEX = 'idx_verse_embeddings';
+let warnedAboutVectorIndexFallback = false;
 
 function parseEmbedding(raw: unknown): number[] | null {
   const isNumberArray = (value: unknown): value is number[] =>
@@ -65,7 +66,7 @@ export async function embedQuery(
   }
 }
 
-/** Retrieve nearest verses from the Turso BGE vector index. */
+/** Retrieve nearest verses from Turso, falling back to an exact distance scan. */
 export async function searchSemanticCandidates(
   query: string,
   limit: number,
@@ -77,24 +78,48 @@ export async function searchSemanticCandidates(
   const db = getDbPool();
   if (!db) return [];
 
+  const queryVector = JSON.stringify(embedding);
+  const candidateLimit = Math.max(1, Math.floor(limit));
+  let rows: Array<{ verse_id: string }> = [];
+
   try {
     const result = await db.query<{ verse_id: string }>(
       `SELECT verses.verse_id AS verse_id
        FROM vector_top_k('${VECTOR_INDEX}', vector32($1), $2) AS nearest
        JOIN verse_embeddings AS verses ON verses.rowid = nearest.id`,
-      [JSON.stringify(embedding), Math.max(1, Math.floor(limit))]
+      [queryVector, candidateLimit]
     );
-
-    return result.rows
-      .map((row) => String(row.verse_id || '').trim())
-      .filter(Boolean)
-      .map((verseId) => ({
-        verseId,
-        score: 0,
-        rankLexical: Number.MAX_SAFE_INTEGER,
-      }));
+    rows = result.rows;
   } catch (error) {
-    console.warn('[semantic] Turso vector search failed; keeping lexical results.', error);
-    return [];
+    console.warn('[semantic] Turso vector index unavailable; using exact distance scan.', error);
   }
+
+  if (rows.length === 0) {
+    if (!warnedAboutVectorIndexFallback) {
+      warnedAboutVectorIndexFallback = true;
+      console.warn('[semantic] Turso vector index returned no candidates; using exact distance scan.');
+    }
+    try {
+      const result = await db.query<{ verse_id: string }>(
+        `SELECT verse_id
+         FROM verse_embeddings
+         ORDER BY vector_distance_cos(embedding, vector32($1)) ASC
+         LIMIT $2`,
+        [queryVector, candidateLimit]
+      );
+      rows = result.rows;
+    } catch (error) {
+      console.warn('[semantic] Turso vector distance scan failed; keeping lexical results.', error);
+      return [];
+    }
+  }
+
+  return rows
+    .map((row) => String(row.verse_id || '').trim())
+    .filter(Boolean)
+    .map((verseId) => ({
+      verseId,
+      score: 0,
+      rankLexical: Number.MAX_SAFE_INTEGER,
+    }));
 }

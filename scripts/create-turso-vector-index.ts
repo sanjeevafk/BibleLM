@@ -38,9 +38,17 @@ async function main(): Promise<void> {
       throw new Error(`Expected ${expectedCount} stored vectors, found ${storedCount}; index creation stopped.`);
     }
 
-    await client.execute(
-      `CREATE INDEX IF NOT EXISTS ${VECTOR_INDEX} ON verse_embeddings(libsql_vector_idx(embedding))`
-    );
+    const existingIndex = await client.execute({
+      sql: "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?",
+      args: [VECTOR_INDEX],
+    });
+    if (existingIndex.rows.length > 0) {
+      await client.execute(`REINDEX ${VECTOR_INDEX}`);
+    } else {
+      await client.execute(
+        `CREATE INDEX ${VECTOR_INDEX} ON verse_embeddings(libsql_vector_idx(embedding))`
+      );
+    }
 
     const start = referenceIndex * EMBEDDING_DIMENSIONS;
     const queryVector = JSON.stringify(Array.from(vectors.subarray(start, start + EMBEDDING_DIMENSIONS)));

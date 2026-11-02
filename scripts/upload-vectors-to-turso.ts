@@ -108,7 +108,15 @@ async function main() {
 
   console.log('\n[3/4] Rebuilding DiskANN vector index (idx_verse_embeddings)...');
   const tIndex = Date.now();
-  await client.execute('CREATE INDEX IF NOT EXISTS idx_verse_embeddings ON verse_embeddings(libsql_vector_idx(embedding))');
+  const existingIndex = await client.execute({
+    sql: "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?",
+    args: ['idx_verse_embeddings'],
+  });
+  if (existingIndex.rows.length > 0) {
+    await client.execute('REINDEX idx_verse_embeddings');
+  } else {
+    await client.execute('CREATE INDEX idx_verse_embeddings ON verse_embeddings(libsql_vector_idx(embedding))');
+  }
   console.log(`Vector index rebuilt in ${((Date.now() - tIndex) / 1000).toFixed(1)}s!`);
 
   console.log('\n[4/4] Verifying Turso database state...');
@@ -127,6 +135,9 @@ async function main() {
             JOIN verse_embeddings as v ON v.rowid = top.id`,
       args: [jhnJson],
     });
+    if (!searchRes.rows.some(row => row.verse_id === 'JHN 3:16')) {
+      throw new Error('Vector index did not return JHN 3:16 for its own embedding.');
+    }
     console.log('Results:');
     searchRes.rows.forEach((r, idx) => console.log(`  ${idx + 1}. ${r.verse_id}`));
   }
