@@ -4,8 +4,8 @@ import { classifyAndExpand } from '../query-utils';
 import type { RankedVerse } from './types';
 import type { WorkersAiBinding } from './reranker';
 
-const EMBEDDING_MODEL = '@cf/baai/bge-large-en-v1.5';
-const EMBEDDING_DIMENSIONS = 1024;
+const EMBEDDING_MODEL = '@cf/baai/bge-small-en-v1.5';
+const EMBEDDING_DIMENSIONS = 384;
 const VECTOR_INDEX = 'idx_verse_embeddings';
 let warnedAboutVectorIndexFallback = false;
 
