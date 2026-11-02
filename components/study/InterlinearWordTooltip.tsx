@@ -1,9 +1,8 @@
 'use client';
 
 import React from 'react';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { fetchStrongsDetail, type StudyToken } from '@/lib/study-api';
-import { cn } from '@/lib/utils';
+import { useNativePopover } from '../useNativePopover';
 
 type InterlinearWordTooltipProps = {
   token: StudyToken;
@@ -27,6 +26,8 @@ export const InterlinearWordTooltip = React.memo(function InterlinearWordTooltip
   } | null>(null);
   const [loading, setLoading] = React.useState(false);
   const isHebrew = token.strongs.toUpperCase().startsWith('H');
+  const popoverId = React.useId();
+  const { open, triggerRef, popoverRef, handleToggle } = useNativePopover();
 
   const handleOpen = React.useCallback(() => {
     if (detail || loading) return;
@@ -41,32 +42,35 @@ export const InterlinearWordTooltip = React.memo(function InterlinearWordTooltip
   const transliteration = detail?.transliteration || token.transliteration;
 
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          dir={isHebrew ? 'rtl' : 'ltr'}
-          onClick={handleOpen}
-          onMouseEnter={handleOpen}
-          onFocus={handleOpen}
-          aria-label={`${token.w}, ${token.strongs}${token.gloss ? `, meaning ${token.gloss}` : ''}`}
-          className={cn(
-            isHebrew ? 'hebrew-text' : 'greek-text',
-            'interlinear-word',
-            className
-          )}
-        >
-          {token.w}
-        </button>
-      </PopoverTrigger>
-      <PopoverContent className="original-word-panel">
+    <>
+      <button
+        type="button"
+        ref={triggerRef}
+        popoverTarget={popoverId}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-controls={popoverId}
+        dir={isHebrew ? 'rtl' : 'ltr'}
+        onClick={handleOpen}
+        onMouseEnter={handleOpen}
+        onFocus={handleOpen}
+        aria-label={`${token.w}, ${token.strongs}${token.gloss ? `, meaning ${token.gloss}` : ''}`}
+        className={`${isHebrew ? 'hebrew-text' : 'greek-text'} interlinear-word ${className ?? ''}`.trim()}
+      >
+        {token.w}
+      </button>
+      <div
+        id={popoverId}
+        ref={popoverRef}
+        popover="auto"
+        role="dialog"
+        className="popover__content original-word-panel"
+        onToggle={handleToggle}
+      >
         <div className="original-word-panel__header">
           <span
             dir={isHebrew ? 'rtl' : 'ltr'}
-            className={cn(
-              isHebrew ? 'hebrew-text' : 'greek-text',
-              'original-word-panel__word'
-            )}
+            className={`${isHebrew ? 'hebrew-text' : 'greek-text'} original-word-panel__word`}
           >
             {detail?.lexeme || token.w}
           </span>
@@ -98,7 +102,7 @@ export const InterlinearWordTooltip = React.memo(function InterlinearWordTooltip
             <div className="muted-text">No definition available.</div>
           )}
         </div>
-      </PopoverContent>
-    </Popover>
+      </div>
+    </>
   );
 });

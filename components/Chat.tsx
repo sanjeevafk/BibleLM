@@ -2,7 +2,6 @@
 
 import React, { useEffect, useRef, useState, useCallback, useLayoutEffect } from 'react';
 import { Message } from './Message';
-import { Button } from '@/components/ui/button';
 import { TranslationSelect } from './TranslationSelect';
 import { StudyPane } from './study/StudyPane';
 import { useStudyPane } from './study/useStudyPane';
@@ -235,16 +234,15 @@ function ChatInner({
       <header className="chat-header">
         <div className="chat-content chat-header-inner">
           <div>
-            <Button
-              variant="ghost"
-              size="icon"
+            <button
+              type="button"
+              className="button button--ghost button--icon chat-new-button"
               onClick={onNewChat}
-              className="chat-new-button"
               aria-label="Start new chat"
               title="New chat"
             >
               <Icon name="plus" />
-            </Button>
+            </button>
           </div>
 
           <div className="chat-title">
@@ -259,9 +257,9 @@ function ChatInner({
               disabled={isLoading}
             />
 
-            <Button variant="ghost" size="icon" onClick={toggleDarkMode} className="chat-theme-toggle">
+            <button type="button" className="button button--ghost button--icon chat-theme-toggle" onClick={toggleDarkMode}>
               {isDarkMode ? <Icon name="sun" /> : <Icon name="moon" />}
-            </Button>
+            </button>
           </div>
         </div>
       </header>
@@ -333,15 +331,14 @@ function ChatInner({
               {error && (
                 <div className="chat-error">
                   <p>{error.message || 'An error occurred. Please try again.'}</p>
-                  <Button
-                    variant="outline"
-                    size="sm"
+                  <button
+                    type="button"
+                    className="button button--outline button--small retry-button"
                     onClick={handleRetry}
-                    className="retry-button"
                   >
                     <Icon name="rotate" />
                     Retry
-                  </Button>
+                  </button>
                 </div>
               )}
             </div>
@@ -351,15 +348,15 @@ function ChatInner({
 
       {/* Floating scroll-to-bottom button */}
       {!isAtBottom && messages.length > 0 && (
-        <Button
-          size="icon"
+        <button
+          type="button"
+          className="button button--primary button--icon chat-scroll-bottom"
           onClick={handleScrollToBottom}
           aria-label="Scroll to bottom"
           title="Scroll to bottom"
-          className="chat-scroll-bottom"
         >
           <Icon name="arrow-down" />
-        </Button>
+        </button>
       )}
 
       {/* Input Form */}
@@ -391,26 +388,24 @@ function ChatInner({
               className="composer-textarea"
             />
             {isLoading ? (
-              <Button
+              <button
                 type="button"
+                className="button button--primary button--icon composer-button"
                 onClick={stop}
-                size="icon"
                 aria-label="Stop generating"
                 title="Stop generating"
-                className="composer-button"
               >
                 <Icon name="square" />
-              </Button>
+              </button>
             ) : (
-              <Button
+              <button
                 type="submit"
+                className="button button--primary button--icon composer-button"
                 disabled={!input.trim()}
-                size="icon"
                 aria-label="Send message"
-                className="composer-button"
               >
                 <Icon name="arrow-up" />
-              </Button>
+              </button>
             )}
           </form>
           <p className="composer-caption">

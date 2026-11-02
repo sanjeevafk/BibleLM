@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { decodeMorph } from '@/lib/morph-utils';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { useNativePopover } from './useNativePopover';
 
 export interface OriginalLangProps {
   word: string;
@@ -22,6 +22,8 @@ export const OriginalLangBlock = React.memo(function OriginalLangBlock({ word, t
   const isHebrew = normalizedStrongs.startsWith('H');
   const langClass = isHebrew ? 'hebrew-text' : 'greek-text';
   const bollsLink = `https://bolls.life/dictionary/${isHebrew ? 'BDBT' : 'TGNT'}/${normalizedStrongs}`;
+  const popoverId = React.useId();
+  const { open, triggerRef, popoverRef, handleToggle } = useNativePopover();
   const morphValue = morph?.trim() || '';
   const decodedMorph = morphValue ? decodeMorph(morphValue) : null;
 
@@ -30,17 +32,27 @@ export const OriginalLangBlock = React.memo(function OriginalLangBlock({ word, t
   }
   
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          dir={isHebrew ? 'rtl' : 'ltr'}
-          className={`original-word-button ${langClass}`}
-        >
-          {normalizedWord}
-        </button>
-      </PopoverTrigger>
-      <PopoverContent className="original-word-panel">
+    <>
+      <button
+        type="button"
+        ref={triggerRef}
+        popoverTarget={popoverId}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-controls={popoverId}
+        dir={isHebrew ? 'rtl' : 'ltr'}
+        className={`original-word-button ${langClass}`}
+      >
+        {normalizedWord}
+      </button>
+      <div
+        id={popoverId}
+        ref={popoverRef}
+        popover="auto"
+        role="dialog"
+        className="popover__content original-word-panel"
+        onToggle={handleToggle}
+      >
         <div className="original-word-panel__header">
           <span dir={isHebrew ? 'rtl' : 'ltr'} className={`original-word-panel__word ${langClass}`}>{normalizedWord}</span>
           <a
@@ -78,7 +90,7 @@ export const OriginalLangBlock = React.memo(function OriginalLangBlock({ word, t
             )}
           </div>
         )}
-      </PopoverContent>
-    </Popover>
+      </div>
+    </>
   );
 });

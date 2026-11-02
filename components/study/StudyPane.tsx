@@ -1,7 +1,6 @@
 'use client';
 
 import React from 'react';
-import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/Icon';
 import { PericopeMap } from './PericopeMap';
 import { ParallelVerseGrid } from './ParallelVerseGrid';
@@ -104,9 +103,8 @@ export function StudyPane({
   React.useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
-      // Yield to open lexical tooltips/popovers so Escape dismisses them
-      // first instead of tearing down the whole pane.
-      if (document.querySelector('[role="dialog"]')) return;
+      // Native popovers handle Escape before it closes the whole pane.
+      if (document.querySelector('[popover]:popover-open')) return;
       onClose();
     };
     document.addEventListener('keydown', handleKey);
@@ -124,17 +122,16 @@ export function StudyPane({
       {/* Header controls */}
       <header className="study-pane__header">
         <div className="study-pane__topline">
-          <Button
-            variant="ghost"
-            size="icon"
+          <button
+            type="button"
+            className="button button--ghost button--icon study-icon-button"
             onClick={() => onNavigateChapter(-1)}
             disabled={!canPrev || loading}
             aria-label="Previous chapter"
             title="Previous chapter"
-            className="study-icon-button"
           >
             <Icon name="chevron-left" />
-          </Button>
+          </button>
           <div className="study-pane__title">
             <strong>
               {book} {chapterNum}
@@ -144,27 +141,25 @@ export function StudyPane({
               {activePericope ? ` · ${activePericope.title}` : ''}
             </span>
           </div>
-          <Button
-            variant="ghost"
-            size="icon"
+          <button
+            type="button"
+            className="button button--ghost button--icon study-icon-button"
             onClick={() => onNavigateChapter(1)}
             disabled={!canNext || loading}
             aria-label="Next chapter"
             title="Next chapter"
-            className="study-icon-button"
           >
             <Icon name="chevron-right" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
+          </button>
+          <button
+            type="button"
+            className="button button--ghost button--icon study-icon-button"
             onClick={onClose}
             aria-label="Close study pane"
             title="Close study pane"
-            className="study-icon-button"
           >
             <Icon name="close" />
-          </Button>
+          </button>
         </div>
 
         <div className="study-pane__options">

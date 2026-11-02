@@ -2,9 +2,6 @@
 
 import React from 'react';
 import { Icon } from './Icon';
-import { Button } from '@/components/ui/button';
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { OriginalLangBlock } from './OriginalLangBlock';
 import type { StructuredOriginalLanguageEntry } from '@/lib/verse-response';
 import { MessageContent } from './MessageContent';
@@ -109,42 +106,40 @@ export function MessageCitations({ blocks, preamble, fallbackSummary, onExplore 
         const verseCopied = copiedVerseId === block.id;
 
         return (
-          <Card key={block.id} className="citation-card">
-            <CardHeader className="citation-header">
+          <article key={block.id} className="card citation-card">
+            <header className="card__header citation-header">
               <div className="citation-title-row">
                 <div className="citation-reference">
                   {block.reference || 'Verse'}
                 </div>
               <div className="citation-actions">
                 {block.reference && onExplore && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="citation-study-button"
+                  <button
+                    type="button"
+                    className="button button--ghost button--small citation-study-button"
                     onClick={() => onExplore(block.reference as string)}
                     title={`Open ${block.reference} in study pane`}
                     aria-label={`Explore ${block.reference} in study mode`}
                   >
                     <Icon name="book-open-text" />
                     <span className="citation-study-label">Study</span>
-                  </Button>
+                  </button>
                 )}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="citation-copy-button"
+                <button
+                  type="button"
+                  className="button button--ghost button--small citation-copy-button"
                   onClick={() => handleCopyVerse(block)}
                   title="Copy reference and text"
                 >
                   {verseCopied ? <Icon name="check" /> : <Icon name="copy" />}
-                </Button>
+                </button>
               </div>
               </div>
               <p className="citation-quote bible-verse">
                 &quot;{block.shortQuote}&quot;
               </p>
-            </CardHeader>
-            <CardContent className="citation-content">
+            </header>
+            <div className="card__content citation-content">
               {section.main && (
                 <div className="citation-summary">
                   <MessageContent content={section.main} />
@@ -156,22 +151,21 @@ export function MessageCitations({ blocks, preamble, fallbackSummary, onExplore 
               )}
 
               {hasStructuredOriginal || hasMarkdownOriginal ? (
-                <Accordion type="single" className="citation-accordion">
-                  <AccordionItem value={`${block.id}-orig`}>
-                    <AccordionTrigger className="citation-accordion__trigger">
-                      Original Words &amp; Meanings
-                    </AccordionTrigger>
-                    <AccordionContent className="citation-accordion__content">
-                      {hasStructuredOriginal ? (
-                        renderStructuredOriginalLanguage(block.originalLanguage || [], block.reference || undefined)
-                      ) : (
-                        <div className="citation-original">
-                          <MessageContent content={section.original} />
-                        </div>
-                      )}
-                    </AccordionContent>
-                  </AccordionItem>
-                </Accordion>
+                <details className="accordion__item citation-accordion">
+                  <summary className="accordion__trigger citation-accordion__trigger">
+                    Original Words &amp; Meanings
+                    <span className="accordion__chevron" aria-hidden="true">⌄</span>
+                  </summary>
+                  <div className="accordion__content citation-accordion__content">
+                    {hasStructuredOriginal ? (
+                      renderStructuredOriginalLanguage(block.originalLanguage || [], block.reference || undefined)
+                    ) : (
+                      <div className="citation-original">
+                        <MessageContent content={section.original} />
+                      </div>
+                    )}
+                  </div>
+                </details>
               ) : null}
 
               {block.peshitta && (
@@ -184,8 +178,8 @@ export function MessageCitations({ blocks, preamble, fallbackSummary, onExplore 
                   </p>
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </article>
         );
       })}
     </div>

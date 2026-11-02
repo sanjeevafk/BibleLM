@@ -1,7 +1,6 @@
 'use client';
 
 import React from 'react';
-import { cn } from '@/lib/utils';
 import {
   buildPericopeSegments,
   type PericopeLike,
@@ -75,7 +74,7 @@ export function PericopeMap<T extends PericopeLike = PericopeLike>({
               data-kind={segment.pericope ? 'pericope' : 'gap'}
               onClick={() => onSelectPericope?.(segment.pericope)}
               style={{ flexGrow: Math.max(segment.widthPct, 4), flexBasis: 0, minWidth: 44 }}
-              className={cn('study-map__segment', containsFocus && 'is-focus')}
+              className={`study-map__segment${containsFocus ? ' is-focus' : ''}`}
             >
               <span>
                 {label}

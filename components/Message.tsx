@@ -2,7 +2,6 @@
 
 import React from 'react';
 import { Icon } from './Icon';
-import { Button } from '@/components/ui/button';
 import type { VerseContext } from '@/lib/bible-fetch';
 import {
   normalizeOriginalLanguageEntries,
@@ -388,17 +387,16 @@ export const Message = React.memo(function Message({
 
         {!isUser && (
           <div className="message-actions">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="message-copy"
+            <button
+              type="button"
+              className="button button--ghost button--small message-copy"
               onClick={handleCopy}
               title="Copy whole response"
               aria-label="Copy whole response"
             >
               {copied ? <Icon name="check" /> : <Icon name="copy" />}
               <span>{copied ? 'Copied' : 'Copy'}</span>
-            </Button>
+            </button>
           </div>
         )}
       </div>
