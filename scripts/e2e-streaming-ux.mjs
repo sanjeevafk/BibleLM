@@ -64,7 +64,7 @@ async function desktopFlow(browser) {
   const completed = await citeBtn.waitFor({ state: 'visible', timeout: 120000 }).then(() => true).catch(() => false);
   check('stream completes with citation cards', completed);
   // Cards carry verse headers once terminated
-  const cardHeader = page.locator('[class*="font-serif"][class*="font-semibold"]').first();
+  const cardHeader = page.locator('.citation-card .citation-reference').first();
   check('verse card header rendered', await cardHeader.isVisible().catch(() => false));
   await page.screenshot({ path: `${SHOTS}/streaming-done.png` });
 
@@ -97,28 +97,30 @@ async function mobileFlow(browser) {
   const box = await copyBtn.boundingBox().catch(() => null);
   check('copy button inside viewport', !!box && box.x >= 0 && box.x + box.width <= 390, JSON.stringify(box));
 
-  // Scroll-to-bottom button while scrolled up mid-stream. Anchor on the
-  // stop button first so the scroll-up happens during active streaming.
+  // Scroll-to-bottom button after a completed stream. A real wheel gesture
+  // verifies the user scroll path instead of bypassing it with scrollTop.
   await composer.fill('Explain every parable of Jesus in detail with Greek word meanings');
   await composer.press('Enter');
-  const mStop = page.getByRole('button', { name: 'Stop generating' });
-  await mStop.waitFor({ state: 'visible', timeout: 30000 }).catch(() => null);
-  const scrollProbe = await page
-    .evaluate(() => {
-      const el = document.querySelector('section');
-      if (!(el instanceof HTMLElement)) return -1;
-      el.scrollTop = 0;
-      return el.scrollHeight - el.clientHeight;
-    })
-    .catch(async () => {
-      console.log(`  DIAG  scroll probe failed; url=${page.url()}`);
-      return -1;
-    });
+  const finalCitation = page.getByRole('button', { name: /Explore .* in study mode/ }).last();
+  await finalCitation.waitFor({ state: 'visible', timeout: 120000 }).catch(() => null);
+  const scrollArea = page.locator('section.chat-messages');
+  const scrollBox = await scrollArea.boundingBox().catch(() => null);
+  const scrollProbe = scrollBox
+    ? await page
+      .evaluate(() => {
+        const el = document.querySelector('section.chat-messages');
+        if (!(el instanceof HTMLElement)) return -1;
+        return el.scrollHeight - el.clientHeight;
+      })
+      .catch(() => -1)
+    : -1;
   if (scrollProbe < 0) {
     console.log('  SKIP  scroll-to-bottom flow (probe failed)');
     await context.close();
     return;
   }
+  await page.mouse.move(scrollBox.x + scrollBox.width / 2, scrollBox.y + scrollBox.height / 2);
+  await page.mouse.wheel(0, -700);
   await page.waitForTimeout(800);
   const scrollBtn = page.getByRole('button', { name: 'Scroll to bottom' });
   const scrollVisible = await scrollBtn.isVisible().catch(() => false);
@@ -133,7 +135,7 @@ async function mobileFlow(browser) {
       await page.waitForTimeout(500);
       distToBottom = await page
         .evaluate(() => {
-          const el = document.querySelector('section');
+          const el = document.querySelector('section.chat-messages');
           if (!(el instanceof HTMLElement)) return -1;
           return el.scrollHeight - el.scrollTop - el.clientHeight;
         })

@@ -1,6 +1,6 @@
 /**
  * In-memory sliding-window rate limiter.
- * Used as a fallback when Upstash Redis is not configured.
+ * Used only when a native Worker rate-limit binding is unavailable.
  *
  * Each key maps to an array of request timestamps.
  * On each check, stale timestamps (older than windowMs) are pruned.
@@ -21,8 +21,8 @@
  *   - Local development / testing
  *   - Single-process Node.js servers (not serverless)
  *
- * For multi-instance production workloads, configure Upstash Redis instead
- * and use the `ratelimit` helper from `@upstash/ratelimit`.
+ * For Cloudflare Workers, request enforcement belongs in a native rate-limit
+ * binding. This map is only a local fallback and advisory counter.
  */
 
 type WindowEntry = {
@@ -46,8 +46,8 @@ const isServerless =
 if (isServerless) {
   console.warn(
     '[rate-limit-memory] WARNING: In-memory rate limiting is active in a serverless ' +
-    'environment. State is NOT shared across isolates. Configure UPSTASH_REDIS_REST_URL ' +
-    'and UPSTASH_REDIS_REST_TOKEN to enable distributed rate limiting.'
+    'environment. State is NOT shared across isolates. Configure the native ' +
+    'Worker rate-limit bindings for request enforcement.'
   );
 }
 

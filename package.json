@@ -44,9 +44,7 @@
   "dependencies": {
     "@ai-sdk/groq": "^3.0.29",
     "@libsql/client": "^0.18.0",
-    "@upstash/redis": "^1.37.0",
     "ai": "^6.0.116",
-    "hono": "^4.13.7",
     "pg": "^8.20.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4"

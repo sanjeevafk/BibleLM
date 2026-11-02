@@ -1,10 +1,10 @@
 import crypto from 'crypto';
 import type { VerseContext } from './bible-fetch';
-import { getRedis } from './redis';
 
 const DEFAULT_RESPONSE_CACHE_TTL_SECONDS = 259200; // 72 hours
 const DEFAULT_RETRIEVAL_CACHE_TTL_SECONDS = 3600; // 1 hour
 const DEFAULT_EMBEDDING_CACHE_TTL_SECONDS = 86400; // 24 hours
+const CACHE_KEY_ORIGIN = 'https://biblelm-cache.invalid';
 
 function parseCacheTtl(envValue: string | undefined, fallbackSeconds: number): number {
   const parsed = Number.parseInt(envValue || '', 10);
@@ -79,121 +79,97 @@ function buildEmbeddingCacheKey({ normalizedQuery, embeddingModel }: EmbeddingCa
 
 export { buildCacheKey, buildRetrievalContextCacheKey, buildEmbeddingCacheKey };
 
-export async function getCachedResponse(input: CacheKeyInput): Promise<CachedChatResponse | null> {
-  const client = getRedis();
-  if (!client) {
-    return null;
-  }
+function getWorkerCache(): Cache | null {
+  if (typeof globalThis.caches === 'undefined') return null;
+  const cacheStorage = globalThis.caches as CacheStorage & { default?: Cache };
+  return cacheStorage.default ?? null;
+}
 
-  const cacheKey = buildCacheKey(input);
+function createSyntheticCacheKey(key: string): Request {
+  const url = new URL('/__worker-cache', CACHE_KEY_ORIGIN);
+  url.searchParams.set('key', key);
+  return new Request(url.toString());
+}
+
+async function readCacheValue<T>(key: string, label: string): Promise<T | null> {
+  const cache = getWorkerCache();
+  if (!cache) return null;
 
   try {
-    const cached = await client.get<CachedChatResponse | string>(cacheKey);
-    if (!cached) return null;
-    if (typeof cached === 'string') {
-      return JSON.parse(cached) as CachedChatResponse;
-    }
-    return cached as CachedChatResponse;
+    const response = await cache.match(createSyntheticCacheKey(key));
+    return response ? await response.json() as T : null;
   } catch (error) {
-    console.warn('[cache] Redis get failed; continuing without cache.', error);
+    console.warn(`[cache] ${label} read failed; continuing without cache.`, error);
     return null;
   }
+}
+
+async function writeCacheValue<T>(
+  key: string,
+  value: T,
+  ttlSeconds: number,
+  label: string
+): Promise<void> {
+  const cache = getWorkerCache();
+  if (!cache) return;
+
+  try {
+    const response = new Response(JSON.stringify(value), {
+      headers: {
+        'Cache-Control': `public, max-age=${ttlSeconds}, s-maxage=${ttlSeconds}`,
+        'Content-Type': 'application/json',
+      },
+    });
+    await cache.put(createSyntheticCacheKey(key), response);
+  } catch (error) {
+    console.warn(`[cache] ${label} write failed; continuing without cache.`, error);
+  }
+}
+
+export async function getCachedResponse(input: CacheKeyInput): Promise<CachedChatResponse | null> {
+  return readCacheValue<CachedChatResponse>(buildCacheKey(input), 'response');
 }
 
 export async function setCachedResponse(
   input: CacheKeyInput,
   value: CachedChatResponse
 ): Promise<void> {
-  const client = getRedis();
-  if (!client) {
-    return;
-  }
-
-  const cacheKey = buildCacheKey(input);
-
-  try {
-    await client.set(cacheKey, JSON.stringify(value), { ex: RESPONSE_CACHE_TTL_SECONDS });
-  } catch (error) {
-    console.warn('[cache] Redis set failed; continuing without cache.', error);
-  }
+  await writeCacheValue(buildCacheKey(input), value, RESPONSE_CACHE_TTL_SECONDS, 'response');
 }
 
 export async function getCachedRetrievalContext(
   input: RetrievalContextCacheKeyInput
 ): Promise<VerseContext[] | null> {
-  const client = getRedis();
-  if (!client) {
-    return null;
-  }
-
-  const cacheKey = buildRetrievalContextCacheKey(input);
-
-  try {
-    const cached = await client.get<VerseContext[] | string>(cacheKey);
-    if (!cached) return null;
-    if (typeof cached === 'string') {
-      return JSON.parse(cached) as VerseContext[];
-    }
-    return cached as VerseContext[];
-  } catch (error) {
-    console.warn('[cache] Retrieval context get failed; continuing without retrieval cache.', error);
-    return null;
-  }
+  return readCacheValue<VerseContext[]>(
+    buildRetrievalContextCacheKey(input),
+    'retrieval context'
+  );
 }
 
 export async function setCachedRetrievalContext(
   input: RetrievalContextCacheKeyInput,
   value: VerseContext[]
 ): Promise<void> {
-  const client = getRedis();
-  if (!client) {
-    return;
-  }
-
-  const cacheKey = buildRetrievalContextCacheKey(input);
-
-  try {
-    await client.set(cacheKey, JSON.stringify(value), { ex: RETRIEVAL_CACHE_TTL_SECONDS });
-  } catch (error) {
-    console.warn('[cache] Retrieval context set failed; continuing without retrieval cache.', error);
-  }
+  await writeCacheValue(
+    buildRetrievalContextCacheKey(input),
+    value,
+    RETRIEVAL_CACHE_TTL_SECONDS,
+    'retrieval context'
+  );
 }
 
 export async function getCachedEmbedding(input: EmbeddingCacheKeyInput): Promise<number[] | null> {
-  const client = getRedis();
-  if (!client) {
-    return null;
-  }
-
-  const cacheKey = buildEmbeddingCacheKey(input);
-
-  try {
-    const cached = await client.get<number[] | string>(cacheKey);
-    if (!cached) return null;
-    if (typeof cached === 'string') {
-      return JSON.parse(cached) as number[];
-    }
-    return cached as number[];
-  } catch (error) {
-    console.warn('[cache] Embedding cache get failed; continuing without embedding cache.', error);
-    return null;
-  }
+  return readCacheValue<number[]>(buildEmbeddingCacheKey(input), 'embedding');
 }
 
 export async function setCachedEmbedding(
   input: EmbeddingCacheKeyInput,
   embedding: number[]
 ): Promise<void> {
-  const client = getRedis();
-  if (!client) {
-    return;
-  }
-
-  const cacheKey = buildEmbeddingCacheKey(input);
-
-  try {
-    await client.set(cacheKey, JSON.stringify(embedding), { ex: EMBEDDING_CACHE_TTL_SECONDS });
-  } catch (error) {
-    console.warn('[cache] Embedding cache set failed; continuing without embedding cache.', error);
-  }
+  await writeCacheValue(
+    buildEmbeddingCacheKey(input),
+    embedding,
+    EMBEDDING_CACHE_TTL_SECONDS,
+    'embedding'
+  );
 }

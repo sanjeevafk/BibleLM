@@ -25,5 +25,39 @@
   "vars": {
     "NODE_ENV": "production",
     "ENABLE_NEURAL_RERANK": "1"
-  }
+  },
+  "ratelimits": [
+    {
+      "name": "CHAT_RATE_LIMIT",
+      "namespace_id": "50101",
+      "simple": {
+        "limit": 60,
+        "period": 60
+      }
+    },
+    {
+      "name": "UNKNOWN_CHAT_RATE_LIMIT",
+      "namespace_id": "50102",
+      "simple": {
+        "limit": 30,
+        "period": 60
+      }
+    },
+    {
+      "name": "EVALUATE_RATE_LIMIT",
+      "namespace_id": "50103",
+      "simple": {
+        "limit": 30,
+        "period": 60
+      }
+    },
+    {
+      "name": "KEEP_ALIVE_RATE_LIMIT",
+      "namespace_id": "50104",
+      "simple": {
+        "limit": 120,
+        "period": 60
+      }
+    }
+  ]
 }

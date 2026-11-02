@@ -1,4 +1,3 @@
-import type { Context } from 'hono';
 import { validateDataIntegrity } from '@/lib/validate-data';
 import { retrieveContextForQuery } from '@/lib/retrieval';
 import { generateWithFallback } from '@/lib/llm-fallback';
@@ -8,9 +7,9 @@ import { buildRetrievalPrompt, appendConversationHistory } from '../lib/prompt-b
 import { parseChatRequest } from '../lib/validation';
 import { classifyAndRewriteQuery } from '../lib/query-classifier';
 import { createHash, timingSafeEqual } from 'crypto';
-import { getRedis } from '@/lib/redis';
 import { inMemoryRateLimit } from '@/lib/rate-limit-memory';
 import { getRateLimitKey } from '../lib/ip-utils';
+import type { RateLimitBinding, WorkerEnv } from '../types';
 
 const dataValidationPromise = validateDataIntegrity();
 
@@ -28,42 +27,49 @@ function secretsMatch(provided: string, expected: string): boolean {
   return timingSafeEqual(a, b);
 }
 
-async function checkEvalRateLimit(req: Request): Promise<{ allowed: boolean; count: number | null }> {
+async function checkEvalRateLimit(
+  req: Request,
+  binding?: RateLimitBinding
+): Promise<boolean> {
   const key = `eval:${getRateLimitKey(req)}`;
-  const redisClient = getRedis();
-  if (redisClient) {
+  if (binding) {
     try {
-      const count = Number(await redisClient.incr(key));
-      if (count === 1) await redisClient.expire(key, EVAL_RATE_LIMIT_WINDOW_SECONDS);
-      return { allowed: count <= EVAL_RATE_LIMIT_MAX_REQUESTS, count };
+      return (await binding.limit({ key })).success;
     } catch (error) {
-      console.warn('[evaluate] Redis rate-limit failed; falling back to memory.', error);
+      console.warn('[evaluate] Native rate-limit binding failed; falling back to memory.', error);
     }
   }
   const result = inMemoryRateLimit(key, EVAL_RATE_LIMIT_MAX_REQUESTS, EVAL_RATE_LIMIT_WINDOW_SECONDS * 1000);
-  return { allowed: result.allowed, count: result.count };
+  return result.allowed;
 }
 
-export async function handleEvaluate(c: Context) {
-  const req = c.req.raw;
-  const evalSecret = process.env.EVAL_SECRET;
+export async function handleEvaluate(req: Request, env?: WorkerEnv) {
+  const evalSecret = env?.EVAL_SECRET || process.env.EVAL_SECRET;
   const isProd = process.env.NODE_ENV === 'production';
 
   if (!evalSecret) {
     if (isProd) {
-      return c.json({ error: 'Evaluation endpoint disabled' }, 503, { 'Cache-Control': 'no-store' });
+      return Response.json({ error: 'Evaluation endpoint disabled' }, {
+        status: 503,
+        headers: { 'Cache-Control': 'no-store' },
+      });
     }
     console.warn('[evaluate] EVAL_SECRET empty — open endpoint (dev only)');
   } else {
     const provided = req.headers.get('x-eval-secret') || req.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
     if (!provided || !secretsMatch(provided, evalSecret)) {
-      return c.json({ error: 'Unauthorized' }, 401, { 'Cache-Control': 'no-store' });
+      return Response.json({ error: 'Unauthorized' }, {
+        status: 401,
+        headers: { 'Cache-Control': 'no-store' },
+      });
     }
   }
 
-  const limit = await checkEvalRateLimit(req);
-  if (!limit.allowed) {
-    return c.json({ error: 'Rate limit exceeded (30 req/min). Try again in 60s.' }, 429, { 'Cache-Control': 'no-store' });
+  if (!(await checkEvalRateLimit(req, env?.EVALUATE_RATE_LIMIT))) {
+    return Response.json({ error: 'Rate limit exceeded (30 req/min). Try again in 60s.' }, {
+      status: 429,
+      headers: { 'Cache-Control': 'no-store' },
+    });
   }
 
   try {
@@ -73,29 +79,43 @@ export async function handleEvaluate(c: Context) {
     try {
       body = await req.json();
     } catch {
-      return c.json({ error: 'Invalid JSON body' }, 400);
+      return Response.json({ error: 'Invalid JSON body' }, { status: 400 });
     }
 
     const parsed = parseChatRequest(body, req);
     if (!parsed.ok) {
       if (parsed.error.type === 'too_large') {
-        return c.json({ error: 'Request too large', detail: parsed.error.detail }, 413, { 'Cache-Control': 'no-store' });
+        return Response.json({ error: 'Request too large', detail: parsed.error.detail }, {
+          status: 413,
+          headers: { 'Cache-Control': 'no-store' },
+        });
       }
-      return c.json({ error: 'Invalid request body' }, 400);
+      return Response.json({ error: 'Invalid request body' }, { status: 400 });
     }
 
     const { query, requestedTranslation, modelHistory } = parsed.value;
 
-    let verses = await retrieveContextForQuery(query, requestedTranslation, undefined, {
-      requestId: crypto.randomUUID(),
-    });
+    let verses: Awaited<ReturnType<typeof retrieveContextForQuery>> = [];
     let allowGeneralKnowledge = false;
+    const hasHistory = modelHistory && modelHistory.length > 0;
 
-    if (modelHistory.length > 0) {
-      const classification = await classifyAndRewriteQuery(query, modelHistory).catch(() => ({
-        category: 'BIBLICAL' as const,
-        searchQuery: query,
-      }));
+    if (!hasHistory) {
+      verses = await retrieveContextForQuery(query, requestedTranslation, undefined, {
+        requestId: crypto.randomUUID(),
+      });
+    } else {
+      const [speculativeVerses, classification] = await Promise.all([
+        retrieveContextForQuery(query, requestedTranslation, undefined, {
+          requestId: crypto.randomUUID(),
+        }).catch((err) => {
+          console.warn('[evaluate] Speculative retrieval failed:', err);
+          return [];
+        }),
+        classifyAndRewriteQuery(query, modelHistory).catch(() => ({
+          category: 'BIBLICAL' as const,
+          searchQuery: query,
+        })),
+      ]);
 
       if (classification.category === 'CONVERSATIONAL' || classification.category === 'OFF_TOPIC') {
         verses = [];
@@ -108,6 +128,8 @@ export async function handleEvaluate(c: Context) {
         verses = await retrieveContextForQuery(classification.searchQuery, requestedTranslation, undefined, {
           requestId: crypto.randomUUID(),
         });
+      } else {
+        verses = speculativeVerses;
       }
     }
 
@@ -131,7 +153,7 @@ export async function handleEvaluate(c: Context) {
       return lines.join('\n');
     });
 
-    return c.json({
+    return Response.json({
       answer,
       contexts,
       verses: verses.map((v) => ({
@@ -142,9 +164,9 @@ export async function handleEvaluate(c: Context) {
       })),
       model: generation.modelUsed ?? 'unknown',
       translation: requestedTranslation,
-    }, 200);
+    }, { status: 200 });
   } catch (e: unknown) {
     console.error('[/api/evaluate] Error:', e);
-    return c.json({ error: 'Internal server error' }, 500);
+    return Response.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
