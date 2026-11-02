@@ -9,12 +9,50 @@ function getInitialDarkMode(): boolean {
 }
 
 const features: Array<{ icon: IconName; title: string; description: string; note?: string }> = [
-  { icon: 'search', title: 'Exact Citations Only', description: 'Every answer quotes real verses with chapter:verse refs. No invented content.' },
-  { icon: 'languages', title: 'Mandatory Original-Language Depth', description: "Every relevant word shows Strong's number, transliteration, gloss, plus advanced layers: clause segmentation, poetic structure, BHS ↔ WLC alignments, and extended glosses.", note: 'Powered by MorphHB + OpenHebrewBible subset' },
-  { icon: 'layers', title: 'Hybrid Retrieval (Lexical + Semantic)', description: 'BM25 lexical search + embeddings with Reciprocal Rank Fusion, domain-aware boosts, and query expansion. Strict dedupe by verseId, with topK capped at 10–15.' },
-  { icon: 'book-open', title: 'Neutrality Enforced', description: 'A rigid system prompt bans interpretation, application, or bias. Controversial topics get raw text + guards.' },
-  { icon: 'sparkles', title: 'Zero-Cost Forever', description: 'Vercel Hobby + free-tier providers + Upstash Redis + static bundles. Optional BYOK for larger models.' },
-  { icon: 'search', title: 'Edge-Safe & Private', description: 'Edge-compatible runtime, no user accounts, no tracking.' },
+  {
+    icon: 'search',
+    title: 'Exact citations only',
+    description: 'Every answer quotes authentic scripture verses with canonical chapter and verse references. Zero invented text.',
+  },
+  {
+    icon: 'languages',
+    title: 'Original-language morphology',
+    description: "Every key word provides Strong's concordance numbers, transliterations, lexical glosses, and morphological parsing.",
+    note: 'Powered by MorphHB and OpenHebrewBible',
+  },
+  {
+    icon: 'layers',
+    title: 'Hybrid lexical and semantic retrieval',
+    description: 'BM25 keyword search paired with vector embeddings and Reciprocal Rank Fusion finds relevant scripture in milliseconds.',
+  },
+  {
+    icon: 'book-open',
+    title: 'Enforced doctrinal neutrality',
+    description: 'Strict system constraints ban speculative theology, theological bias, and modern interpretations, letting Scripture speak directly.',
+  },
+];
+
+const sources = [
+  {
+    name: 'Berean Study Bible',
+    tag: 'BSB',
+    detail: 'Primary English translation for clarity, modern expression, and strict fidelity to the biblical text.',
+  },
+  {
+    name: 'MorphHB & OpenHebrewBible',
+    tag: 'Hebrew OT',
+    detail: 'Westminster Leningrad Codex with comprehensive morphological analysis, clause segmentation, and Strong’s alignment.',
+  },
+  {
+    name: "Strong's Concordance",
+    tag: 'Greek & Hebrew',
+    detail: 'Complete lexicon of root words, transliterations, and biblical glosses for in-depth exegesis.',
+  },
+  {
+    name: 'Treasury of Scripture Knowledge',
+    tag: 'Cross-References',
+    detail: 'Exhaustive cross-reference graph connecting thematic and prophetic passages across both Testaments.',
+  },
 ];
 
 export default function HomePage() {
@@ -27,87 +65,184 @@ export default function HomePage() {
 
   return (
     <main className="home-page">
-      <div className="home-actions">
-        <a className="button button--ghost button--icon" href="https://github.com/voidcommit-afk/BibleLM" target="_blank" rel="noopener noreferrer" title="View on GitHub" aria-label="View on GitHub">
-          <Icon name="github" />
+      <header className="home-topbar">
+        <a href="/" className="home-logo" aria-label="BibleLM Home">
+          <div className="home-logo-icon">
+            <Icon name="book-open" />
+          </div>
+          <span>BibleLM</span>
         </a>
-        <button className="button button--ghost button--icon" onClick={() => setIsDarkMode((value) => !value)} title="Toggle dark mode" aria-label="Toggle dark mode">
-          <Icon name={isDarkMode ? 'sun' : 'moon'} />
-        </button>
-      </div>
 
-      <div className="home-background" aria-hidden="true" />
-      <div className="home-glow home-glow--top" aria-hidden="true" />
-      <div className="home-glow home-glow--bottom" aria-hidden="true" />
-
-      <div className="home-content">
-        <div className="home-identity">
-          <div className="home-mark"><Icon name="book-open" /></div>
-          <h1 className="home-title">BibleLM</h1>
-          <p className="home-tagline">The Scripture-First Bible Chatbot</p>
-          <p className="home-made">Made for His Glory ✝️</p>
+        <div className="home-actions">
+          <a
+            className="button button--ghost button--icon"
+            href="https://github.com/voidcommit-afk/BibleLM"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="View on GitHub"
+            aria-label="View on GitHub"
+          >
+            <Icon name="github" />
+          </a>
+          <button
+            type="button"
+            className="button button--ghost button--icon"
+            onClick={() => setIsDarkMode((value) => !value)}
+            title="Toggle dark mode"
+            aria-label="Toggle dark mode"
+          >
+            <Icon name={isDarkMode ? 'sun' : 'moon'} />
+          </button>
         </div>
-        <p className="home-lede">Zero-cost. Edge-safe. Precision-first.</p>
-        <p className="home-copy">
-          Ask anything. Get <strong>exact verse quotes</strong>, <strong>original Hebrew/Greek insights</strong>, and
-          <strong> cross-references</strong>, with no commentary, no softening, no modern spin.
-        </p>
-        <a className="button home-cta" href="/chat">
-          Try it now → Start Chatting <Icon name="chevron-right" />
-        </a>
-      </div>
+      </header>
+
+      <section className="home-hero-split">
+        <div className="home-hero-copy">
+          <div className="home-badge">
+            <Icon name="book-open-text" />
+            <span>Scripture-first study assistant</span>
+          </div>
+
+          <h1 className="home-title">
+            Verbatim Scripture, Greek &amp; Hebrew roots.
+          </h1>
+
+          <p className="home-tagline">
+            Exact verse citations with interlinear morphology and cross-references.
+            No theological spin, no commentary, and no invented text.
+          </p>
+
+          <div className="home-cta-group">
+            <a className="button home-cta-primary" href="/chat">
+              <span>Start reading</span>
+              <Icon name="chevron-right" />
+            </a>
+            <a
+              className="button home-cta-secondary"
+              href="https://github.com/voidcommit-afk/BibleLM"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <Icon name="github" />
+              <span>GitHub</span>
+            </a>
+          </div>
+
+          <div className="home-promises">
+            <div className="home-promise-item">
+              <Icon name="check" />
+              <span>Exact citations with verse refs</span>
+            </div>
+            <div className="home-promise-item">
+              <Icon name="check" />
+              <span>Hebrew &amp; Greek interlinear lexicons</span>
+            </div>
+            <div className="home-promise-item">
+              <Icon name="check" />
+              <span>BSB, KJV, WEB, ASV &amp; NHEB translations</span>
+            </div>
+            <div className="home-promise-item">
+              <Icon name="check" />
+              <span>Doctrinally neutral &amp; edge-computed</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="hero-preview-card" aria-label="Product preview showing John 1:1">
+          <div className="hero-preview-topbar">
+            <div className="hero-preview-title">
+              <Icon name="quote" />
+              <span>John 1:1</span>
+              <span className="hero-preview-tag">BSB</span>
+            </div>
+            <span className="muted-text">Morphology verified</span>
+          </div>
+
+          <div className="hero-preview-body">
+            <blockquote className="hero-preview-verse">
+              &ldquo;In the beginning was the Word, and the Word was with God, and the Word was God.&rdquo;
+            </blockquote>
+
+            <div className="hero-preview-interlinear">
+              <div className="hero-token-card">
+                <div className="hero-token-word greek-text">λόγος</div>
+                <div className="hero-token-meta">
+                  <span>logos</span>
+                  <span>G3056</span>
+                </div>
+                <div className="hero-token-gloss">Word, divine statement</div>
+              </div>
+
+              <div className="hero-token-card">
+                <div className="hero-token-word greek-text">θεός</div>
+                <div className="hero-token-meta">
+                  <span>theos</span>
+                  <span>G2316</span>
+                </div>
+                <div className="hero-token-gloss">God, the Divine</div>
+              </div>
+
+              <div className="hero-token-card">
+                <div className="hero-token-word greek-text">ἀρχή</div>
+                <div className="hero-token-meta">
+                  <span>archē</span>
+                  <span>G746</span>
+                </div>
+                <div className="hero-token-gloss">Beginning, origin, ruler</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="hero-preview-footer">
+            <span>Synchronized study across 5 translations</span>
+            <a href="/chat?study=JHN.1.1" className="button button--link button--small">
+              Explore in study pane &rarr;
+            </a>
+          </div>
+        </div>
+      </section>
 
       <section className="home-section">
-        <h2>Core Strengths</h2>
+        <h2>Core capabilities</h2>
         <div className="feature-grid">
           {features.map((feature) => (
             <article className="feature-card" key={feature.title}>
-              <div className="feature-icon"><Icon name={feature.icon} /></div>
+              <div className="feature-icon">
+                <Icon name={feature.icon} />
+              </div>
               <h3>{feature.title}</h3>
               <p>{feature.description}</p>
-              {feature.note && <p className="feature-note">{feature.note}</p>}
+              {feature.note && <div className="feature-note">{feature.note}</div>}
             </article>
           ))}
         </div>
       </section>
 
       <section className="home-section">
-        <div className="info-card">
-          <h2>How It Works</h2>
-          <ol>
-            <li>Ask a question (e.g., “What does the Bible say about divorce?” or “Break down John 1:1 in Greek”).</li>
-            <li>Query expansion + hybrid ranking find the most relevant verses.</li>
-            <li>Get direct quotes + cross-refs + original-language layers. No fluff, just Scripture speaking for itself.</li>
-          </ol>
-        </div>
-      </section>
-
-      <section className="home-section">
-        <div className="info-card">
-          <h2>Current Sources</h2>
-          <ul>
-            <li><strong>Default Translation:</strong> Berean Study Bible (BSB)</li>
-            <li><strong>Original Languages:</strong> OpenScriptures MorphHB, OpenHebrewBible layers (CC BY-NC 4.0), Strong's Concordance</li>
-            <li><strong>Cross-References:</strong> Treasury of Scripture Knowledge (TSK)</li>
-            <li><strong>Retrieval Stack:</strong> BM25 lexical search, embeddings + pgvector, RRF, and metadata-aware boosts</li>
-            <li><strong>Fallbacks:</strong> Public free APIs (bolls.life, etc.)</li>
-          </ul>
-        </div>
-      </section>
-
-      <section className="home-section">
-        <div className="info-card">
-          <h2>Why BibleLM Stands Out</h2>
-          <p>Most Bible AIs add commentary, balance, or “helpful” interpretation. BibleLM refuses to. It stays true to the text, prioritizes original languages, and lets Scripture speak without editorial voice.</p>
+        <h2>Scholarly sources &amp; texts</h2>
+        <div className="source-grid">
+          {sources.map((source) => (
+            <div className="source-card" key={source.name}>
+              <span className="source-tag">{source.tag}</span>
+              <strong>{source.name}</strong>
+              <p>{source.detail}</p>
+            </div>
+          ))}
         </div>
       </section>
 
       <footer className="home-footer">
-        <a href="https://github.com/voidcommit-afk/BibleLM" target="_blank" rel="noopener noreferrer" className="home-footer-links">
-          <Icon name="github" /> GitHub
+        <a
+          href="https://github.com/voidcommit-afk/BibleLM"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="home-footer-links"
+        >
+          <Icon name="github" />
+          <span>GitHub repository</span>
         </a>
-        <div>MIT Licensed • Built for truth-seekers • Actively evolving (hybrid retrieval + metadata boosts now live)</div>
-        <div>BibleLM © {new Date().getFullYear()}</div>
+        <div>Open source under MIT License · Built for careful readers of Scripture</div>
+        <div>BibleLM &copy; {new Date().getFullYear()}</div>
       </footer>
     </main>
   );

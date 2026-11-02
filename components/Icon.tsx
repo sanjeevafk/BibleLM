@@ -4,7 +4,7 @@ export type IconName =
   | 'book-open' | 'sparkles' | 'languages' | 'search' | 'chevron-right'
   | 'chevron-left' | 'moon' | 'sun' | 'github' | 'layers' | 'copy' | 'check'
   | 'arrow-down' | 'arrow-up' | 'plus' | 'rotate' | 'square' | 'book-open-text'
-  | 'close' | 'loader' | 'quote';
+  | 'close' | 'loader' | 'quote' | 'message-circle' | 'send';
 
 const shapes: Record<IconName, ReactNode> = {
   'book-open': <><path d="M12 7v14" /><path d="M3 18V5a2 2 0 0 1 2-2h2a5 5 0 0 1 5 5 5 5 0 0 1 5-5h2a2 2 0 0 1 2 2v13" /><path d="M3 18a2 2 0 0 0 2 2h2a5 5 0 0 1 5 1 5 5 0 0 1 5-1h2a2 2 0 0 0 2-2" /></>,
@@ -28,6 +28,8 @@ const shapes: Record<IconName, ReactNode> = {
   close: <><path d="m18 6-12 12M6 6l12 12" /></>,
   loader: <><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48 2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48 2.83-2.83" /></>,
   quote: <><path d="M3 21c3 0 6-2 6-7V5H3v7h4c0 3-1 4-4 5v4Z" /><path d="M14 21c3 0 6-2 6-7V5h-6v7h4c0 3-1 4-4 5v4Z" /></>,
+  'message-circle': <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />,
+  send: <><path d="m22 2-7 20-4-9-9-4Z" /><path d="M22 2 11 13" /></>,
 };
 
 export function Icon({
@@ -41,7 +43,7 @@ export function Icon({
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.8"
+      strokeWidth="1.5"
       strokeLinecap="round"
       strokeLinejoin="round"
       className={className}

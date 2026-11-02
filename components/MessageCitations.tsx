@@ -49,22 +49,20 @@ function renderStructuredOriginalLanguage(entries: StructuredOriginalLanguageEnt
     <div className="original-entry-grid">
       {entries.map((entry, index) => (
         <div key={`${entry.word}-${entry.strongs}-${index}`} className="original-entry-card">
-          <div>
-            <div className="original-entry-card__header">
-              <OriginalLangBlock
-                word={entry.word}
-                translit={entry.transliteration}
-                strongs={entry.strongs}
-                gloss={entry.meaning}
-                verseRef={verseRef}
-              />
-              <span className="original-entry-card__strongs">{entry.strongs}</span>
-            </div>
-            <div className="original-entry-card__meaning">{entry.meaning}</div>
-            {entry.transliteration && (
-              <div className="original-entry-card__transliteration">{entry.transliteration}</div>
-            )}
+          <div className="original-entry-card__header">
+            <OriginalLangBlock
+              word={entry.word}
+              translit={entry.transliteration}
+              strongs={entry.strongs}
+              gloss={entry.meaning}
+              verseRef={verseRef}
+            />
+            <span className="original-entry-card__strongs">{entry.strongs}</span>
           </div>
+          <div className="original-entry-card__meaning">{entry.meaning}</div>
+          {entry.transliteration && (
+            <div className="original-entry-card__transliteration">{entry.transliteration}</div>
+          )}
         </div>
       ))}
     </div>
@@ -151,7 +149,7 @@ export function MessageCitations({ blocks, preamble, fallbackSummary, onExplore 
               {hasStructuredOriginal || hasMarkdownOriginal ? (
                 <details className="accordion__item citation-accordion">
                   <summary className="accordion__trigger citation-accordion__trigger">
-                    Original Words &amp; Meanings
+                    Original words &amp; meanings
                     <span className="accordion__chevron" aria-hidden="true">⌄</span>
                   </summary>
                   <div className="accordion__content citation-accordion__content">

@@ -230,8 +230,17 @@ function ChatInner({
       <div className="chat-main">
       {/* Header */}
       <header className="chat-header">
-        <div className="chat-content chat-header-inner">
-          <div>
+        <div className="chat-header-inner">
+          <div className="chat-header-brand">
+            <a href="/" className="chat-brand-link" aria-label="BibleLM Home">
+              <div className="chat-brand-icon">
+                <Icon name="book-open" />
+              </div>
+              <div className="chat-title">
+                <strong>BibleLM</strong>
+                <span>Scriptural Reporter</span>
+              </div>
+            </a>
             <button
               type="button"
               className="button button--ghost button--icon chat-new-button"
@@ -241,11 +250,6 @@ function ChatInner({
             >
               <Icon name="plus" />
             </button>
-          </div>
-
-          <div className="chat-title">
-            <strong>BibleLM</strong>
-            <span>Scriptural Reporter</span>
           </div>
 
           <div className="chat-controls">
@@ -272,15 +276,22 @@ function ChatInner({
       >
         {messages.length === 0 ? (
           <div className="chat-welcome-wrap">
-            <div className="chat-content">
-              <div className="chat-welcome">
-                <h2>Welcome to BibleLM</h2>
-                <p>
-                  I provide neutral, direct quotes of Scripture along with original Greek and Hebrew word meanings.
-                </p>
-                <p>
-                  Ask me anything, such as <em>&quot;What does the Bible say about creation?&quot;</em>
-                </p>
+            <div className="chat-welcome">
+              <div className="chat-welcome-emblem">
+                <div className="chat-welcome-glow" aria-hidden="true" />
+                <div className="chat-welcome-icon">
+                  <Icon name="book-open" />
+                </div>
+              </div>
+              <h1 className="chat-welcome-title">BibleLM</h1>
+              <h2 className="chat-welcome-subtitle">Scripture study &amp; exegesis</h2>
+              <p className="chat-welcome-desc">
+                Direct verse citations with interlinear Greek and Hebrew lexical morphology.<br />
+                No editorial commentary.
+              </p>
+
+              <div className="chat-prompts-card">
+                <h3 className="chat-prompts-title">Start a study</h3>
                 <div className="starter-prompts" role="group" aria-label="Starter prompts">
                   {STARTER_PROMPTS.map((prompt) => (
                     <button
@@ -290,8 +301,9 @@ function ChatInner({
                       onClick={() => void submitQuery(prompt)}
                       className="starter-prompt"
                     >
-                      <Icon name="sparkles" />
-                      {prompt}
+                      <Icon name="search" className="starter-prompt-icon" />
+                      <span className="starter-prompt-text">{prompt}</span>
+                      <Icon name="chevron-right" className="starter-prompt-arrow" />
                     </button>
                   ))}
                 </div>
@@ -312,17 +324,15 @@ function ChatInner({
 
               {isLoading && (!lastMessage || lastMessage.role === 'user') && (
                 <div className="chat-status" role="status" aria-live="polite">
-                  <div>
-                    Retrieving verses...
-                  </div>
+                  <Icon name="loader" className="icon-spin" />
+                  <span>Retrieving verses...</span>
                 </div>
               )}
 
               {showSynthesizing && (
                 <div className="chat-status" role="status" aria-live="polite">
-                  <div>
-                    Synthesizing response...
-                  </div>
+                  <Icon name="loader" className="icon-spin" />
+                  <span>Synthesizing response...</span>
                 </div>
               )}
 
@@ -359,7 +369,7 @@ function ChatInner({
 
       {/* Input Form */}
       <div className="chat-composer">
-        <div className="chat-content chat-composer-inner">
+        <div className="chat-composer-inner">
           {rateLimitWarning && (
             <div className="rate-limit-warning">
               {rateLimitWarning}
@@ -369,45 +379,48 @@ function ChatInner({
             onSubmit={handleSubmit}
             className="composer-form"
           >
-            <textarea
-              ref={textareaRef}
-              value={input}
-              onChange={(event) => setInput(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-                  event.preventDefault();
-                  void submitQuery(input);
-                }
-              }}
-              placeholder="Ask a question..."
-              disabled={isLoading}
-              rows={1}
-              aria-label="Ask a question"
-              className="composer-textarea"
-            />
-            {isLoading ? (
-              <button
-                type="button"
-                className="button button--primary button--icon composer-button"
-                onClick={stop}
-                aria-label="Stop generating"
-                title="Stop generating"
-              >
-                <Icon name="square" />
-              </button>
-            ) : (
-              <button
-                type="submit"
-                className="button button--primary button--icon composer-button"
-                disabled={!input.trim()}
-                aria-label="Send message"
-              >
-                <Icon name="arrow-up" />
-              </button>
-            )}
+            <div className="composer-capsule">
+              <Icon name="message-circle" className="composer-lead-icon" />
+              <textarea
+                ref={textareaRef}
+                value={input}
+                onChange={(event) => setInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                    void submitQuery(input);
+                  }
+                }}
+                placeholder="Ask a question or enter a reference..."
+                disabled={isLoading}
+                rows={1}
+                aria-label="Ask a question"
+                className="composer-textarea"
+              />
+              {isLoading ? (
+                <button
+                  type="button"
+                  className="composer-button composer-button--active"
+                  onClick={stop}
+                  aria-label="Stop generating"
+                  title="Stop generating"
+                >
+                  <Icon name="square" />
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  className="composer-button composer-button--send"
+                  disabled={!input.trim()}
+                  aria-label="Send message"
+                >
+                  <Icon name="send" />
+                </button>
+              )}
+            </div>
           </form>
           <p className="composer-caption">
-            Translation: {selectedTranslation} · Exact quotes, no commentary · OpenHebrewBible CC BY-NC 4.0
+            Translation: {selectedTranslation} - Exact quotes, no commentary · OpenHebrewBible CC BY-NC 4.0
           </p>
         </div>
       </div>
