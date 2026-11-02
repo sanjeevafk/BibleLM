@@ -6,8 +6,8 @@
  * no I/O, no side-effects, fully testable.
  */
 
-import { buildContextPrompt, SYSTEM_PROMPT, stripTagLikeSequences } from '@/lib/prompts';
-import type { VerseContext } from '@/lib/bible-fetch';
+import { buildContextPrompt, SYSTEM_PROMPT, stripTagLikeSequences } from '../../lib/prompts';
+import type { VerseContext } from '../../lib/bible-fetch';
 
 export type HistoryMessage = {
   role: 'system' | 'assistant' | 'user';

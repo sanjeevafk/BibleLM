@@ -20,6 +20,14 @@ export interface BM25Config {
   phraseBoost?: number;
 }
 
+export type RawBM25State = {
+  totalDocs: number;
+  avgDocLength: number;
+  docFreqs: Record<string, number>;
+  termFreqs: Record<string, Record<string, number>>;
+  docLengths: Record<string, number>;
+};
+
 export class BM25Engine {
   private k1: number;
   private b: number;
@@ -30,6 +38,7 @@ export class BM25Engine {
   private docLengths: Map<string, number> = new Map();
   private termFreqs: Map<string, Map<string, number>> = new Map(); // term -> docId -> count
   private docFreqs: Map<string, number> = new Map(); // term -> docCount
+  private rawState: RawBM25State | null = null;
 
   private docs: Map<string, BM25Doc> = new Map();
 
@@ -91,32 +100,65 @@ export class BM25Engine {
     this.avgDocLength = totalLength / this.totalDocs;
   }
 
+  public static readonly CONVERSATIONAL_STOP_WORDS: Set<string> = new Set([
+    'what', 'does', 'the', 'say', 'about', 'how', 'who', 'where', 'when',
+    'why', 'tell', 'explain', 'which'
+  ]);
+
   /**
    * Calculates the BM25 score for a query against all indexed documents.
    */
   public search(query: string, limit: number = 10): Array<{ doc: BM25Doc; score: number }> {
-    const queryTokens = this.tokenize(query);
-    if (queryTokens.length === 0) return [];
+    const rawTokens = this.tokenize(query);
+    if (rawTokens.length === 0) return [];
+
+    // Filter conversational query fluff when content tokens exist (dramatic CPU speedup & higher precision)
+    const contentTokens = rawTokens.filter((t) => !BM25Engine.CONVERSATIONAL_STOP_WORDS.has(t));
+    const queryTokens = contentTokens.length > 0 ? contentTokens : rawTokens;
 
     const scores: Map<string, number> = new Map();
 
-    for (const term of queryTokens) {
-      if (!this.docFreqs.has(term)) continue;
+    if (this.rawState) {
+      for (const term of queryTokens) {
+        const df = this.rawState.docFreqs[term];
+        if (!df) continue;
 
-      const df = this.docFreqs.get(term)!;
-      // Smoothed IDF
-      const idf = Math.log(((this.totalDocs - df + 0.5) / (df + 0.5)) + 1);
+        // Smoothed IDF
+        const idf = Math.log(((this.totalDocs - df + 0.5) / (df + 0.5)) + 1);
+        const docMap = this.rawState.termFreqs[term];
+        if (!docMap) continue;
 
-      const docFreqMap = this.termFreqs.get(term)!;
-      for (const [docId, tf] of docFreqMap.entries()) {
-        const dl = this.docLengths.get(docId)!;
+        for (const docId in docMap) {
+          const tf = docMap[docId];
+          const dl = this.rawState.docLengths[docId] ?? this.avgDocLength;
 
-        // BM25 Score formula
-        const numerator = tf * (this.k1 + 1);
-        const denominator = tf + this.k1 * (1 - this.b + this.b * (dl / this.avgDocLength));
+          // BM25 Score formula
+          const numerator = tf * (this.k1 + 1);
+          const denominator = tf + this.k1 * (1 - this.b + this.b * (dl / this.avgDocLength));
 
-        const termScore = idf * (numerator / denominator);
-        scores.set(docId, (scores.get(docId) || 0) + termScore);
+          const termScore = idf * (numerator / denominator);
+          scores.set(docId, (scores.get(docId) || 0) + termScore);
+        }
+      }
+    } else {
+      for (const term of queryTokens) {
+        if (!this.docFreqs.has(term)) continue;
+
+        const df = this.docFreqs.get(term)!;
+        // Smoothed IDF
+        const idf = Math.log(((this.totalDocs - df + 0.5) / (df + 0.5)) + 1);
+
+        const docFreqMap = this.termFreqs.get(term)!;
+        for (const [docId, tf] of docFreqMap.entries()) {
+          const dl = this.docLengths.get(docId)!;
+
+          // BM25 Score formula
+          const numerator = tf * (this.k1 + 1);
+          const denominator = tf + this.k1 * (1 - this.b + this.b * (dl / this.avgDocLength));
+
+          const termScore = idf * (numerator / denominator);
+          scores.set(docId, (scores.get(docId) || 0) + termScore);
+        }
       }
     }
 
@@ -124,7 +166,7 @@ export class BM25Engine {
     // to avoid blocking the event loop with regex on 15,000+ matched documents.
     const PHRASE_BOOST_CANDIDATE_LIMIT = 100;
     const sortedCandidates = Array.from(scores.entries())
-      .map(([docId, score]) => ({ doc: this.docs.get(docId)!, score }))
+      .map(([docId, score]) => ({ doc: this.docs.get(docId) ?? { id: docId, text: '' }, score }))
       .sort((a, b) => b.score - a.score);
 
     const normalizeForPhrase = (text: string) =>
@@ -152,6 +194,9 @@ export class BM25Engine {
    * Serializes the engine's internal maps for persistence.
    */
   public exportState(): object {
+    if (this.rawState) {
+      return this.rawState;
+    }
     return {
       totalDocs: this.totalDocs,
       avgDocLength: this.avgDocLength,
@@ -169,27 +214,22 @@ export class BM25Engine {
 
   /**
    * Hydrates the engine from a serialized state object.
+   * Directly assigns rawState to eliminate 1,800ms cold-start CPU overhead
+   * of converting 15,000+ terms into nested Maps on serverless/edge runtimes.
    */
-  public importState(state: any, indexData: Record<string, { text: string; bm25Text?: string }>) {
+  public importState(state: any, indexData?: Record<string, { text: string; bm25Text?: string }>) {
+    this.rawState = state;
     this.totalDocs = state.totalDocs;
     this.avgDocLength = state.avgDocLength;
-    this.docFreqs = new Map(
-      Object.entries(state.docFreqs).map(([k, v]) => [k, Number(v)])
-    );
-    this.docLengths = new Map(
-      Object.entries(state.docLengths).map(([k, v]) => [k, Number(v)])
-    );
-    this.termFreqs = new Map(
-      Object.entries(state.termFreqs).map(([term, docMap]) => [
-        term,
-        new Map(Object.entries(docMap as Record<string, number>))
-      ])
-    );
-
-    // Reconstruct 'docs' from indexData — always use raw text for display/phrase-boost
+    this.docFreqs.clear();
+    this.docLengths.clear();
+    this.termFreqs.clear();
     this.docs.clear();
-    for (const [id, val] of Object.entries(indexData)) {
-      this.docs.set(id, { id, text: val.text });
+
+    if (indexData) {
+      for (const [id, val] of Object.entries(indexData)) {
+        this.docs.set(id, { id, text: val.text });
+      }
     }
   }
 
@@ -210,7 +250,7 @@ export class BM25Engine {
   /**
    * Static factory for hydration from state
    */
-  public static createFromState(state: any, indexData: Record<string, { text: string }>, config?: BM25Config): BM25Engine {
+  public static createFromState(state: any, indexData?: Record<string, { text: string }>, config?: BM25Config): BM25Engine {
     const engine = new BM25Engine(config);
     engine.importState(state, indexData);
     return engine;

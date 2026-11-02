@@ -48,7 +48,13 @@ export async function validateDataIntegrity(): Promise<void> {
   }
 
   validationPromise = (async () => {
-    const morphhbIndex = await readJson<Record<string, unknown>>(MORPHHB_INDEX, 'morphhb-index.json');
+    const [morphhbIndex, openHebrewIndex, translationsIndex, bibleIndex] = await Promise.all([
+      readJson<Record<string, unknown>>(MORPHHB_INDEX, 'morphhb-index.json'),
+      readJson<Record<string, Record<string, unknown>>>(OPENHEBREW_INDEX, 'openhebrewbible-index.json'),
+      readJson<Record<string, unknown>>(TRANSLATIONS_INDEX, 'translations-index.json'),
+      readJson<Record<string, { text?: string }>>(BIBLE_INDEX, 'bible-full-index.json'),
+    ]);
+
     const morphhbBooks = Object.keys(morphhbIndex || {});
     if (morphhbBooks.length !== 39) {
       throw new Error(
@@ -56,10 +62,6 @@ export async function validateDataIntegrity(): Promise<void> {
       );
     }
 
-    const openHebrewIndex = await readJson<Record<string, Record<string, unknown>>>(
-      OPENHEBREW_INDEX,
-      'openhebrewbible-index.json'
-    );
     for (const book of MAJOR_OPENHEBREW_BOOKS) {
       const layers = openHebrewIndex?.[book];
       if (!layers) {
@@ -71,10 +73,6 @@ export async function validateDataIntegrity(): Promise<void> {
       }
     }
 
-    const translationsIndex = await readJson<Record<string, unknown>>(
-      TRANSLATIONS_INDEX,
-      'translations-index.json'
-    );
     for (const required of REQUIRED_TRANSLATIONS) {
       if (!translationsIndex?.[required]) {
         throw new Error(
@@ -83,7 +81,6 @@ export async function validateDataIntegrity(): Promise<void> {
       }
     }
 
-    const bibleIndex = await readJson<Record<string, { text?: string }>>(BIBLE_INDEX, 'bible-full-index.json');
     const sample = Object.entries(bibleIndex).slice(0, 10);
     if (sample.length === 0) {
       throw new Error('Data integrity check failed: bible-full-index.json is empty.');
@@ -93,7 +90,6 @@ export async function validateDataIntegrity(): Promise<void> {
         throw new Error(`Data integrity check failed: bible-full-index.json has empty text for ${reference}.`);
       }
     }
-
   })();
 
   return validationPromise;

@@ -1,8 +1,5 @@
-'use client';
-
 import React from 'react';
-import { BookOpen, ChevronLeft, ChevronRight, Loader2, X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Icon } from '@/components/Icon';
 import { PericopeMap } from './PericopeMap';
 import { ParallelVerseGrid } from './ParallelVerseGrid';
 import {
@@ -16,7 +13,6 @@ import {
   toDisplayRef,
   type StudyVerseRef,
 } from '@/lib/study-utils';
-import { cn } from '@/lib/utils';
 
 export const STUDY_TRANSLATIONS = ['BSB', 'KJV', 'WEB', 'ASV', 'NHEB'] as const;
 
@@ -105,9 +101,8 @@ export function StudyPane({
   React.useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
-      // Yield to open lexical tooltips/popovers so Escape dismisses them
-      // first instead of tearing down the whole pane.
-      if (document.querySelector('[role="dialog"]')) return;
+      // Native popovers handle Escape before it closes the whole pane.
+      if (document.querySelector('[popover]:popover-open')) return;
       onClose();
     };
     document.addEventListener('keydown', handleKey);
@@ -120,91 +115,85 @@ export function StudyPane({
   return (
     <section
       aria-label={`Study pane, ${book} chapter ${chapterNum}`}
-      className="flex h-full min-h-0 flex-col bg-card"
+      className="study-pane"
     >
       {/* Header controls */}
-      <header className="shrink-0 border-b bg-card/95 backdrop-blur">
-        <div className="flex items-center gap-1.5 px-3 py-2 sm:px-4">
-          <Button
-            variant="ghost"
-            size="icon"
+      <header className="study-pane__header">
+        <div className="study-pane__topline">
+          <button
+            type="button"
+            className="button button--ghost button--icon study-icon-button"
             onClick={() => onNavigateChapter(-1)}
             disabled={!canPrev || loading}
             aria-label="Previous chapter"
             title="Previous chapter"
-            className="h-8 w-8"
           >
-            <ChevronLeft className="h-4 w-4" />
-          </Button>
-          <div className="min-w-0 flex-1 text-center leading-tight">
-            <div className="truncate font-serif text-base font-bold tracking-tight sm:text-lg">
+            <Icon name="chevron-left" />
+          </button>
+          <div className="study-pane__title">
+            <strong>
               {book} {chapterNum}
-            </div>
-            <div className="truncate text-[10px] uppercase tracking-widest text-muted-foreground">
+            </strong>
+            <span>
               {toDisplayRef({ book, chapter: chapterNum, verse, endVerse })}
               {activePericope ? ` · ${activePericope.title}` : ''}
-            </div>
+            </span>
           </div>
-          <Button
-            variant="ghost"
-            size="icon"
+          <button
+            type="button"
+            className="button button--ghost button--icon study-icon-button"
             onClick={() => onNavigateChapter(1)}
             disabled={!canNext || loading}
             aria-label="Next chapter"
             title="Next chapter"
-            className="h-8 w-8"
           >
-            <ChevronRight className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
+            <Icon name="chevron-right" />
+          </button>
+          <button
+            type="button"
+            className="button button--ghost button--icon study-icon-button"
             onClick={onClose}
             aria-label="Close study pane"
             title="Close study pane"
-            className="h-8 w-8"
           >
-            <X className="h-4 w-4" />
-          </Button>
+            <Icon name="close" />
+          </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border/40 px-3 py-2 sm:px-4">
-          <label className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
-            <span className="uppercase tracking-wider">Primary</span>
+        <div className="study-pane__options">
+          <label>
+            <span>Primary</span>
             <select
               value={primary}
               onChange={(e) => onPrimaryChange(e.target.value)}
               aria-label="Primary translation"
-              className="h-7 cursor-pointer rounded-md border border-input bg-background px-1.5 text-[11px] font-semibold text-foreground"
+              className="study-translation-select"
             >
               {STUDY_TRANSLATIONS.map((t) => (
                 <option key={t} value={t}>{t}</option>
               ))}
             </select>
           </label>
-          <label className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
-            <span className="uppercase tracking-wider">Compare</span>
+          <label>
+            <span>Compare</span>
             <select
               value={secondary}
               onChange={(e) => onSecondaryChange(e.target.value)}
               aria-label="Comparison translation"
-              className="h-7 cursor-pointer rounded-md border border-input bg-background px-1.5 text-[11px] font-semibold text-foreground"
+              className="study-translation-select"
             >
               {STUDY_TRANSLATIONS.map((t) => (
                 <option key={t} value={t}>{t}</option>
               ))}
             </select>
           </label>
-          <div className="ml-auto flex items-center gap-2">
+          <div className="study-pane__toggles">
             <button
               type="button"
               role="switch"
               aria-checked={showSecondary}
               onClick={() => setShowSecondary((v) => !v)}
-              className={cn(
-                'rounded-full border px-2 py-1 text-[10px] font-semibold uppercase tracking-wider transition-colors',
-                showSecondary ? 'border-primary/40 bg-primary/10 text-primary' : 'border-border text-muted-foreground'
-              )}
+              className="study-toggle"
             >
               2nd
             </button>
@@ -213,13 +202,10 @@ export function StudyPane({
               role="switch"
               aria-checked={showInterlinear}
               onClick={() => setShowInterlinear((v) => !v)}
-              className={cn(
-                'rounded-full border px-2 py-1 text-[10px] font-semibold uppercase tracking-wider transition-colors',
-                showInterlinear ? 'border-primary/40 bg-primary/10 text-primary' : 'border-border text-muted-foreground'
-              )}
+              className="study-toggle"
             >
-              <span className="inline-flex items-center gap-1">
-                <BookOpen className="h-3 w-3" />
+              <span>
+                <Icon name="book-open" />
                 Interlinear
               </span>
             </button>
@@ -228,18 +214,18 @@ export function StudyPane({
       </header>
 
       {/* Body */}
-      <div ref={scrollerRef} className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={scrollerRef} className="study-pane__body">
         {loading ? (
-          <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground" role="status">
-            <Loader2 className="h-4 w-4 animate-spin" />
+          <div className="study-loading" role="status">
+            <Icon name="loader" className="icon-spin" />
             Loading {book} {chapterNum}…
           </div>
         ) : loadError || !chapter ? (
-          <div className="mx-4 mt-6 rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-center text-sm text-destructive">
+          <div className="study-error">
             {loadError ?? 'Chapter unavailable.'}
           </div>
         ) : (
-          <div className="space-y-3 px-3 py-3 sm:px-4">
+          <div className="study-pane__content">
             <PericopeMap
               pericopes={chapter.pericopes}
               totalVerses={chapter.verseCount}

@@ -1,9 +1,6 @@
-'use client';
-
 import React from 'react';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { fetchStrongsDetail, type StudyToken } from '@/lib/study-api';
-import { cn } from '@/lib/utils';
+import { useNativePopover } from '../useNativePopover';
 
 type InterlinearWordTooltipProps = {
   token: StudyToken;
@@ -27,6 +24,8 @@ export const InterlinearWordTooltip = React.memo(function InterlinearWordTooltip
   } | null>(null);
   const [loading, setLoading] = React.useState(false);
   const isHebrew = token.strongs.toUpperCase().startsWith('H');
+  const popoverId = React.useId();
+  const { open, triggerRef, popoverRef, handleToggle } = useNativePopover();
 
   const handleOpen = React.useCallback(() => {
     if (detail || loading) return;
@@ -41,33 +40,35 @@ export const InterlinearWordTooltip = React.memo(function InterlinearWordTooltip
   const transliteration = detail?.transliteration || token.transliteration;
 
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          dir={isHebrew ? 'rtl' : 'ltr'}
-          onClick={handleOpen}
-          onMouseEnter={handleOpen}
-          onFocus={handleOpen}
-          aria-label={`${token.w}, ${token.strongs}${token.gloss ? `, meaning ${token.gloss}` : ''}`}
-          className={cn(
-            isHebrew ? 'hebrew-text' : 'greek-text',
-            'cursor-pointer rounded px-0.5 font-semibold text-primary/90 underline decoration-dotted underline-offset-4',
-            'hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50',
-            className
-          )}
-        >
-          {token.w}
-        </button>
-      </PopoverTrigger>
-      <PopoverContent className="w-[min(92vw,22rem)] max-h-[72vh] space-y-2 overflow-y-auto text-xs">
-        <div className="flex items-center justify-between gap-2">
+    <>
+      <button
+        type="button"
+        ref={triggerRef}
+        popoverTarget={popoverId}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-controls={popoverId}
+        dir={isHebrew ? 'rtl' : 'ltr'}
+        onClick={handleOpen}
+        onMouseEnter={handleOpen}
+        onFocus={handleOpen}
+        aria-label={`${token.w}, ${token.strongs}${token.gloss ? `, meaning ${token.gloss}` : ''}`}
+        className={`${isHebrew ? 'hebrew-text' : 'greek-text'} interlinear-word ${className ?? ''}`.trim()}
+      >
+        {token.w}
+      </button>
+      <div
+        id={popoverId}
+        ref={popoverRef}
+        popover="auto"
+        role="dialog"
+        className="popover__content original-word-panel"
+        onToggle={handleToggle}
+      >
+        <div className="original-word-panel__header">
           <span
             dir={isHebrew ? 'rtl' : 'ltr'}
-            className={cn(
-              isHebrew ? 'hebrew-text' : 'greek-text',
-              'rounded-md border border-primary/10 bg-primary/5 px-2 py-1 text-base font-bold'
-            )}
+            className={`${isHebrew ? 'hebrew-text' : 'greek-text'} original-word-panel__word`}
           >
             {detail?.lexeme || token.w}
           </span>
@@ -75,31 +76,31 @@ export const InterlinearWordTooltip = React.memo(function InterlinearWordTooltip
             href={`https://bolls.life/dictionary/${isHebrew ? 'BDBT' : 'TGNT'}/${token.strongs.toUpperCase()}`}
             target="_blank"
             rel="noreferrer"
-            className="shrink-0 font-mono text-[10px] text-muted-foreground underline underline-offset-2"
+            className="original-word-panel__link"
           >
             {token.strongs.toUpperCase()}
           </a>
         </div>
         {transliteration && (
-          <div className="break-words text-[11px] italic text-muted-foreground">{transliteration}</div>
+          <div className="original-word-panel__transliteration">{transliteration}</div>
         )}
         {token.morph && (
-          <div className="rounded-md border bg-muted/40 p-2">
-            <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Morphology</div>
-            <div className="font-mono text-[11px] text-primary/90">{token.morph}</div>
+          <div className="original-word-panel__section">
+            <div className="original-word-panel__label">Morphology</div>
+            <div className="original-word-panel__code">{token.morph}</div>
           </div>
         )}
-        <div className="rounded-md border bg-muted/40 p-2">
-          <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Meaning</div>
+        <div className="original-word-panel__section">
+          <div className="original-word-panel__label">Meaning</div>
           {loading ? (
-            <div className="text-muted-foreground">Loading definition…</div>
+            <div className="muted-text">Loading definition…</div>
           ) : definition ? (
-            <div className="break-words leading-relaxed [overflow-wrap:anywhere]">{definition}</div>
+            <div className="definition-text">{definition}</div>
           ) : (
-            <div className="text-muted-foreground">No definition available.</div>
+            <div className="muted-text">No definition available.</div>
           )}
         </div>
-      </PopoverContent>
-    </Popover>
+      </div>
+    </>
   );
 });

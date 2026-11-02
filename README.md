@@ -110,7 +110,7 @@ Primary retrieval quality metrics:
 
 ## Tech Stack
 
-*   **Frontend**: Vite, React 19, Tailwind CSS v4 (static assets served from the Worker).
+*   **Frontend**: Vite, React 19, TypeScript, native CSS and browser APIs (static assets served from the Worker).
 *   **API**: Hono on Cloudflare Workers (`worker/`).
 *   **AI/LLM**: Vercel AI SDK, Groq (Llama 3.1 / 3.3), Context-Only Fail-safe. Workers AI for neural re-ranking.
 *   **Data**: Turso (libSQL) holds verses, embeddings, graph edges, Strong's, morphology, interlinear, OpenHebrewBible layers and TSK refs. Readers fall back to bundled static files when Turso is not configured.

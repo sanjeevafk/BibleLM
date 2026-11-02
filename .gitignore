@@ -64,6 +64,9 @@ rust/target/
 data/rust/*.json
 
 
-# Large generated embedding dumps (data lives in Turso; keep meta/order json)
+# Large generated embedding dumps (data lives in Turso)
 data/embeddings/*.bin
 data/embeddings/*.jsonl
+data/embeddings/bge-small*
+docs/plans/2026-11-02-worker-native-routing-cache-implementation-plan.md
+docs/plans/2026-11-02-worker-native-routing-cache-design.md

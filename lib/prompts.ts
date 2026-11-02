@@ -168,9 +168,12 @@ function estimateTokenCount(value: string): number {
   return Math.ceil(normalized.length / 3);
 }
 
+const WORD_STUDY_PATTERN = /\b(original\s*language|greek|hebrew|aramaic|strong'?s|morpholog|lemma|root\s*word|etymolog|word\s*study|literal\s*meaning|translation\s*nuance)\b/i;
+
 function renderVerseContext(
   verse: VerseContext,
-  translation: string
+  translation: string,
+  options?: { isWordStudy?: boolean; isFocal?: boolean }
 ): string {
   let header = `Reference: ${verse.reference}`;
   try {
@@ -184,34 +187,48 @@ function renderVerseContext(
   let output = `${header}\n`;
   output += `Text (${verse.translation || translation}): ${verse.text}\n`;
 
+  // Optimization #2: Prompt Slimming
+  // Inject rich morphology tables ONLY if the query is a word-study query.
+  // For focal verses in general queries, provide at most 2 compact key terms.
+  // Context-window verses and supporting cross-references remain plain text.
+  // Full morphological tables and raw interlinear layers are kept in UI metadata only.
   if (verse.original && verse.original.length > 0) {
-    output += `Original language data (use these words in plain markdown, no XML tags):\n`;
-    const meaningful = verse.original.filter(
-      (entry) => entry.gloss && entry.gloss.length > 2 && !['and', 'the', 'of', 'to'].includes(entry.gloss.toLowerCase())
-    ).slice(0, 6);
+    const isWordStudy = options?.isWordStudy ?? false;
+    const isFocal = options?.isFocal ?? false;
 
-    meaningful.forEach((entry) => {
-      const transliteration = (entry as { transliteration?: string }).transliteration;
-      const morph = (entry as { morph?: string }).morph;
-      const parts: string[] = [];
-      if (transliteration) parts.push(transliteration);
-      parts.push(`Strong's ${entry.strongs} - ${entry.gloss || ''}`);
-      if (morph) {
-        const decoded = decodeMorph(morph);
-        const morphDetail = decoded ? `${decoded.code} (${decoded.description})` : morph;
-        parts.push(`Morph: ${morphDetail}`);
+    if (isWordStudy) {
+      output += `Original language data (use these words in plain markdown, no XML tags):\n`;
+      const meaningful = verse.original.filter(
+        (entry) => entry.gloss && entry.gloss.length > 2 && !['and', 'the', 'of', 'to'].includes(entry.gloss.toLowerCase())
+      ).slice(0, 5);
+
+      meaningful.forEach((entry) => {
+        const transliteration = (entry as { transliteration?: string }).transliteration;
+        const morph = (entry as { morph?: string }).morph;
+        const parts: string[] = [];
+        if (transliteration) parts.push(transliteration);
+        parts.push(`Strong's ${entry.strongs} - ${entry.gloss || ''}`);
+        if (morph) {
+          const decoded = decodeMorph(morph);
+          const morphDetail = decoded ? `${decoded.code} (${decoded.description})` : morph;
+          parts.push(`Morph: ${morphDetail}`);
+        }
+        output += `- ${entry.word} (${parts.join(', ')})\n`;
+      });
+    } else if (isFocal) {
+      const meaningful = verse.original.filter(
+        (entry) => entry.gloss && entry.gloss.length > 2 && !['and', 'the', 'of', 'to'].includes(entry.gloss.toLowerCase())
+      ).slice(0, 2);
+
+      if (meaningful.length > 0) {
+        const terms = meaningful.map((entry) => {
+          const transliteration = (entry as { transliteration?: string }).transliteration;
+          const label = transliteration ? `${entry.word} (${transliteration})` : entry.word;
+          return `${label} [${entry.strongs}: ${entry.gloss || ''}]`;
+        });
+        output += `Key terms: ${terms.join('; ')}\n`;
       }
-      output += `- ${entry.word} (${parts.join(', ')})\n`;
-    });
-  } else {
-    output += `No original-language tagging available for this verse.\n`;
-  }
-
-  if (verse.openHebrew) {
-    output += `OpenHebrewBible layers: ${verse.openHebrew}\n`;
-  }
-  if (verse.openGnt) {
-    output += `OpenGNT layers: ${verse.openGnt}\n`;
+    }
   }
 
   return `${output}\n`;
@@ -221,13 +238,17 @@ function applyContextBudget(
   verses: VerseContext[],
   translation: string,
   tokenBudget: number,
-  options?: { forceIncludeFirst: boolean }
+  options?: { forceIncludeFirst: boolean; isWordStudy?: boolean }
 ): { included: VerseContext[]; omittedCount: number; usedTokens: number } {
   const included: VerseContext[] = [];
   let usedTokens = 0;
 
-  for (const verse of verses) {
-    const verseTokens = estimateTokenCount(renderVerseContext(verse, translation));
+  for (let i = 0; i < verses.length; i++) {
+    const verse = verses[i];
+    const isFocal = i < 2;
+    const verseTokens = estimateTokenCount(
+      renderVerseContext(verse, translation, { isWordStudy: options?.isWordStudy, isFocal })
+    );
     if (included.length > 0 && usedTokens + verseTokens > tokenBudget) {
       break;
     }
@@ -299,8 +320,10 @@ No supporting passages were found in the authoritative sources. Say so plainly, 
     ...primaryVerses,
     ...verses.filter(v => v.isCrossReference),
   ];
+  const isWordStudyQuery = WORD_STUDY_PATTERN.test(sanitizedQuery);
   const budgetedContext = applyContextBudget(orderedContextVerses, translation, PROMPT_CONTEXT_TOKEN_BUDGET, {
     forceIncludeFirst: true,
+    isWordStudy: isWordStudyQuery,
   });
   const citationWhitelist = buildCitationWhitelist(budgetedContext.included);
   const includedVerseSet = new Set(budgetedContext.included.map((verse) => verse.reference));
@@ -312,14 +335,15 @@ No supporting passages were found in the authoritative sources. Say so plainly, 
   let contextStr = '';
 
   const orderedPrimary = lostInTheMiddleOrder(budgetedPrimary);
-  orderedPrimary.forEach((v) => {
-    contextStr += renderVerseContext(v, translation);
+  orderedPrimary.forEach((v, index) => {
+    const isFocal = index < 2;
+    contextStr += renderVerseContext(v, translation, { isWordStudy: isWordStudyQuery, isFocal });
   });
 
   if (budgetedSupporting.length > 0) {
     contextStr += `## Supporting Cross-References (TSK)\n\n`;
     budgetedSupporting.forEach((v) => {
-      contextStr += renderVerseContext(v, translation);
+      contextStr += renderVerseContext(v, translation, { isWordStudy: false, isFocal: false });
     });
     contextStr += `Instruction: These verses are supporting cross-references. Focus your main response directly on the primary passages above. Do NOT quote or cite supporting cross-references as main text unless they directly answer the user's specific question.\n\n`;
   }

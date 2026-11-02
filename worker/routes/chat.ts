@@ -6,32 +6,33 @@
  * the sibling lib/ modules.
  */
 
-import type { Context } from 'hono';
 import { createHash, randomUUID } from 'crypto';
-import { buildCacheKey, getCachedResponse, setCachedResponse } from '@/lib/cache';
-import { generateWithFallback } from '@/lib/llm-fallback';
-import { validateDataIntegrity } from '@/lib/validate-data';
-import type { VerseContext } from '@/lib/bible-fetch';
-import { getRedis } from '@/lib/redis';
-import { ENABLE_RETRIEVAL_DEBUG } from '@/lib/feature-flags';
-import { inMemoryRateLimit } from '@/lib/rate-limit-memory';
-import { retrieveContextForQuery } from '@/lib/retrieval';
+import { buildCacheKey, getCachedResponse, setCachedResponse } from '../../lib/cache';
+import { generateWithFallback } from '../../lib/llm-fallback';
+import { validateDataIntegrity } from '../../lib/validate-data';
+import type { VerseContext } from '../../lib/bible-fetch';
+import { ENABLE_RETRIEVAL_DEBUG } from '../../lib/feature-flags';
+import { inMemoryRateLimit } from '../../lib/rate-limit-memory';
+import { retrieveContextForQuery } from '../../lib/retrieval';
 import {
   type StructuredChatResponse,
-} from '@/lib/verse-response';
+} from '../../lib/verse-response';
 
 import { getRateLimitKey } from '../lib/ip-utils';
-import { rustScrubCitations as scrubInvalidCitations } from '@/lib/rust-bridge';
+import { rustScrubCitations as scrubInvalidCitations } from '../../lib/rust-bridge';
 import {
   normalizeResponseContent,
   buildStructuredResponsePayload,
   ensureFallbackBanner,
+  formatDirectScriptureResponse,
   logContextUtilizationDiagnostics,
   streamTextFromContent,
 } from '../lib/response-normalizer';
 import { parseChatRequest } from '../lib/validation';
 import { buildRetrievalPrompt, appendConversationHistory } from '../lib/prompt-builder';
 import { classifyAndRewriteQuery } from '../lib/query-classifier';
+import { classifyAndExpand } from '../../lib/query-utils';
+import type { WorkerEnv } from '../types';
 
 // ---------------------------------------------------------------------------
 // Model and Rate Limit Utilities
@@ -45,10 +46,14 @@ function getSecondaryModel(): string {
   return process.env.GROQ_SECONDARY_MODEL || 'openai/gpt-oss-120b';
 }
 
-function getCacheModelCandidates(): string[] {
+function getCacheModelCandidates(isDirectRef = false): string[] {
+  if (isDirectRef) {
+    return ['scripture-engine:instant'];
+  }
   return [
     `groq:${getPrimaryModel()}`,
     `groq:${getSecondaryModel()}`,
+    'cloudflare:@cf/meta/llama-3.1-8b-instruct',
     'context-only',
   ];
 }
@@ -57,14 +62,6 @@ const DEBUG_LLM = ENABLE_RETRIEVAL_DEBUG;
 const RATE_LIMIT_WINDOW_SECONDS = 60;
 const RATE_LIMIT_MAX_REQUESTS = 60;
 const RATE_LIMIT_WARN_THRESHOLD = 50;
-
-const RATE_LIMIT_SCRIPT = `
-local current = redis.call("INCR", KEYS[1])
-if current == 1 then
-  redis.call("EXPIRE", KEYS[1], ARGV[1])
-end
-return current
-`;
 
 const dataValidationPromise = validateDataIntegrity().catch((err) => {
   console.warn('[validate-data] Skipping data validation in edge environment:', err);
@@ -196,9 +193,10 @@ function normalizeModelId(modelUsed: string | undefined): string {
 async function findPreferredCachedResponse(
   query: string,
   translation: string,
-  historyHash?: string
+  historyHash?: string,
+  isDirectRef = false
 ): Promise<CacheLookupResult | null> {
-  const cacheCandidates = getCacheModelCandidates().map((modelKey) => ({
+  const cacheCandidates = getCacheModelCandidates(isDirectRef).map((modelKey) => ({
     modelKey,
     cacheKey: buildCacheKey({ query, translation, model: modelKey, historyHash }),
   }));
@@ -228,34 +226,8 @@ async function findPreferredCachedResponse(
 }
 
 // ---------------------------------------------------------------------------
-// Redis rate limiting (atomic Lua script)
+// Native rate-limit binding enforcement with a local fallback and advisory count.
 // ---------------------------------------------------------------------------
-
-async function incrementRateLimitCounter(rateLimitKey: string): Promise<number | null> {
-  const redisClient = getRedis();
-  if (!redisClient) return null;
-  try {
-    const rawCount = await redisClient.eval<[string], number>(RATE_LIMIT_SCRIPT, [rateLimitKey], [
-      String(RATE_LIMIT_WINDOW_SECONDS),
-    ]);
-    const count = Number(rawCount);
-    return Number.isFinite(count) ? count : null;
-  } catch (error) {
-    console.warn('[rate-limit] Atomic counter failed; falling back to non-atomic INCR/EXPIRE.', error);
-    const fallbackClient = getRedis();
-    if (!fallbackClient) return null;
-    try {
-      const multi = fallbackClient.multi();
-      multi.incr(rateLimitKey);
-      multi.expire(rateLimitKey, RATE_LIMIT_WINDOW_SECONDS);
-      const results = await multi.exec();
-      return Number(results?.[0]) || null;
-    } catch (fallbackError) {
-      console.warn('[rate-limit] Fallback counter failed; disabling rate limit for this request.', fallbackError);
-      return null;
-    }
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Uncached pipeline execution
@@ -356,18 +328,38 @@ async function executeUncachedPipeline(options: {
   const prompt = appendConversationHistory(finalPrompt, options.modelHistory);
   pipelineMetrics.prompt_build_ms = roundLatencyMs(performance.now() - promptBuildStartedAt);
 
-  const generation = await generateWithFallback(prompt, {
-    maxTokens: 1200,
-    temperature: 0.1,
-    onTiming: (durationMs) => { pipelineMetrics.llm_ms = roundLatencyMs(durationMs); },
-  });
+  const { intent } = classifyAndExpand(options.query);
+  const isDirectReference = !hasHistory && intent === 'DIRECT_REFERENCE' && verses.length > 0;
+
+  let rawContent: string;
+  let modelUsed: string;
+  let preferredChunks: string[] | undefined;
+  let finalFallback = false;
+
+  if (isDirectReference) {
+    modelUsed = 'scripture-engine:instant';
+    rawContent = formatDirectScriptureResponse(verses, options.requestedTranslation);
+    preferredChunks = [rawContent];
+    pipelineMetrics.llm_ms = 0;
+  } else {
+    const generation = await generateWithFallback(prompt, {
+      maxTokens: 1200,
+      temperature: 0.1,
+      aiBinding: options.aiBinding,
+      onTiming: (durationMs) => { pipelineMetrics.llm_ms = roundLatencyMs(durationMs); },
+    });
+    rawContent = generation.content;
+    modelUsed = generation.modelUsed;
+    preferredChunks = generation.chunks;
+    finalFallback = generation.finalFallback === true;
+  }
 
   const postNormalizeStartedAt = performance.now();
-  const normalizedModelUsed = normalizeModelId(generation.modelUsed);
+  const normalizedModelUsed = normalizeModelId(modelUsed);
   const fallbackUsed = normalizedModelUsed === 'context-only';
-  const finalFallback = generation.finalFallback === true || normalizedModelUsed === 'context-only';
+  finalFallback = finalFallback || fallbackUsed;
   const normalizedContent = scrubInvalidCitations(
-    normalizeResponseContent(generation.content, verses),
+    normalizeResponseContent(rawContent, verses),
     verses
   );
   const streamedContent = ensureFallbackBanner(normalizedContent, normalizedModelUsed, fallbackUsed, finalFallback);
@@ -388,16 +380,16 @@ async function executeUncachedPipeline(options: {
   pipelineMetrics.post_normalize_ms = roundLatencyMs(performance.now() - postNormalizeStartedAt);
 
   if (verses.length > 0 && !/No supporting passages found/i.test(normalizedResponse.content)) {
-    await setCachedResponse(
+    setCachedResponse(
       { query: options.query, translation: options.requestedTranslation, model: normalizedModelUsed, historyHash: options.historyHash },
       { verses, context, prompt: finalPrompt, response: normalizedResponse.content, modelUsed: normalizedResponse.modelUsed }
-    );
+    ).catch((err) => console.warn('[cache] Background response caching failed:', err));
   }
 
   return {
     normalizedResponse,
     finalPrompt,
-    preferredChunks: generation.chunks,
+    preferredChunks,
     fallbackUsed,
     finalFallback,
     pipelineMetrics,
@@ -408,7 +400,7 @@ async function executeUncachedPipeline(options: {
 // POST handler
 // ---------------------------------------------------------------------------
 
-export async function POST(req: Request, aiBinding?: unknown) {
+export async function POST(req: Request, env?: WorkerEnv) {
   const requestId = randomUUID();
   const requestStartedAt = performance.now();
   const latencyMetrics = createLatencyMetrics();
@@ -455,56 +447,59 @@ export async function POST(req: Request, aiBinding?: unknown) {
     const isUnknown = rateLimitKey.endsWith(':unknown');
     const maxForKey = isUnknown ? UNKNOWN_IP_MAX_REQUESTS : RATE_LIMIT_MAX_REQUESTS;
 
-    let count: number | null = null;
-    const redisClient = getRedis();
-    if (redisClient) {
+    let bindingEnforced = false;
+    const rateLimitBinding = isUnknown ? env?.UNKNOWN_CHAT_RATE_LIMIT : env?.CHAT_RATE_LIMIT;
+    if (rateLimitBinding) {
       try {
-        count = await incrementRateLimitCounter(rateLimitKey);
-      } catch (redisErr) {
-        console.warn('[rate-limit] Redis counter exception, falling back to in-memory limit:', redisErr);
-        count = null;
+        const result = await rateLimitBinding.limit({ key: rateLimitKey });
+        bindingEnforced = true;
+        if (!result.success) {
+          statusCode = 429;
+          return new Response(JSON.stringify({
+            error: `Rate limit exceeded (${maxForKey} req/min). Try again in 60s.`,
+          }), { status: statusCode, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+        }
+      } catch (error) {
+        console.warn('[rate-limit] Native binding failed; falling back to in-memory limit:', error);
       }
     }
 
-    if (typeof count === 'number') {
-      debugLog(`Rate limit count: ${count} for key ${rateLimitKey}`);
-      if (count > RATE_LIMIT_WARN_THRESHOLD && count <= maxForKey) {
-        rateLimitWarning = `Approaching rate limit (${count}/${maxForKey} req/min)`;
-      }
-      if (count > maxForKey) {
-        statusCode = 429;
-        return new Response(JSON.stringify({
+    const localCount = inMemoryRateLimit(
+      rateLimitKey,
+      maxForKey,
+      RATE_LIMIT_WINDOW_SECONDS * 1000
+    );
+    debugLog(`[${bindingEnforced ? 'advisory' : 'in-memory'} rate limit] count=${localCount.count} for key ${rateLimitKey}`);
+    if (!bindingEnforced && !localCount.allowed) {
+      statusCode = 429;
+      return new Response(JSON.stringify({
           error: `Rate limit exceeded (${maxForKey} req/min). Try again in 60s.`,
-        }), { status: statusCode, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
-      }
-    } else {
-      // Redis unavailable or errored — use in-memory sliding-window fallback.
-      const result = inMemoryRateLimit(rateLimitKey, maxForKey, RATE_LIMIT_WINDOW_SECONDS * 1000);
-      debugLog(`[in-memory rate limit] count=${result.count} for key ${rateLimitKey}`);
-      if (!result.allowed) {
-        statusCode = 429;
-        return new Response(JSON.stringify({
-          error: `Rate limit exceeded (${maxForKey} req/min). Try again in 60s.`,
-        }), { status: statusCode, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
-      }
-      if (result.count > RATE_LIMIT_WARN_THRESHOLD) {
-        rateLimitWarning = `Approaching rate limit (${result.count}/${maxForKey} req/min)`;
-      }
+      }), { status: statusCode, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+    }
+    if (localCount.count > RATE_LIMIT_WARN_THRESHOLD && localCount.count <= maxForKey) {
+      rateLimitWarning = `Approaching rate limit (${localCount.count}/${maxForKey} req/min)`;
     }
 
     const historyHash = modelHistory.length > 0 ? hashModelHistory(modelHistory) : undefined;
+    const { intent } = classifyAndExpand(query);
+    const isDirectRef = modelHistory.length === 0 && intent === 'DIRECT_REFERENCE';
 
     let cached = null as Awaited<ReturnType<typeof getCachedResponse>>;
     let cachedKey: string | null = null;
     const cacheLookupStartedAt = performance.now();
-    const preferredCachedResult = await findPreferredCachedResponse(query, requestedTranslation, historyHash);
+    const preferredCachedResult = await findPreferredCachedResponse(query, requestedTranslation, historyHash, isDirectRef);
     if (preferredCachedResult) {
       cached = preferredCachedResult.response;
       cachedKey = preferredCachedResult.cacheKey;
     }
     setLatencyMetric(latencyMetrics, 'cache_lookup_ms', performance.now() - cacheLookupStartedAt);
 
-    if (cached?.response && /No supporting passages found/i.test(cached.response)) {
+    if (
+      cached?.response &&
+      (/No supporting passages found/i.test(cached.response) ||
+        cached.modelUsed === 'context-only' ||
+        cached.response.startsWith('[Note: Direct Scripture text is shown below'))
+    ) {
       cached = null;
       cachedKey = null;
     }
@@ -579,7 +574,7 @@ export async function POST(req: Request, aiBinding?: unknown) {
     } else {
       debugLog('In-flight dedup MISS – starting pipeline', inflightKey);
       pipelinePromise = executeUncachedPipeline({
-        query, requestedTranslation, modelHistory, historyHash, requestId, aiBinding,
+        query, requestedTranslation, modelHistory, historyHash, requestId, aiBinding: env?.AI,
       }).finally(() => {
         if (inflightRequests.get(inflightKey) === pipelinePromise) {
           inflightRequests.delete(inflightKey);
@@ -673,6 +668,6 @@ export async function POST(req: Request, aiBinding?: unknown) {
   }
 }
 
-export async function handleChat(c: Context) {
-  return POST(c.req.raw, c.env.AI);
+export async function handleChat(request: Request, env?: WorkerEnv) {
+  return POST(request, env);
 }

@@ -19,16 +19,20 @@ const client = createClient({
 });
 
 const BATCH_SIZE = 250;
-const EMBEDDING_DIM = 1024;
+const EMBEDDING_DIM = 384;
 
 async function main() {
   console.log('========================================================');
-  console.log('       FAST BULK UPLOAD: 31,086 BGE VECTORS TO TURSO     ');
+  if (process.env.ALLOW_TURSO_VECTOR_UPLOAD !== '1') {
+    throw new Error('Set ALLOW_TURSO_VECTOR_UPLOAD=1 to upload vectors and rebuild the index.');
+  }
+
+  console.log('       FAST BULK UPLOAD: 31,086 BGE SMALL VECTORS TO TURSO');
   console.log('========================================================');
 
   const rootDir = process.cwd();
-  const binPath = path.join(rootDir, 'data', 'embeddings', 'bge-large-en-v1.5-1024.bin');
-  const orderPath = path.join(rootDir, 'data', 'embeddings', 'bge-large-en-v1.5-1024-order.json');
+  const binPath = path.join(rootDir, 'data', 'embeddings', 'bge-small-en-v1.5-384.bin');
+  const orderPath = path.join(rootDir, 'data', 'embeddings', 'bge-small-en-v1.5-384-order.json');
 
   if (!fs.existsSync(binPath) || !fs.existsSync(orderPath)) {
     console.error('Binary embeddings or order map missing!');
@@ -46,6 +50,9 @@ async function main() {
   );
 
   const totalVerses = order.length;
+  if (!totalVerses || floatArray.length !== totalVerses * EMBEDDING_DIM) {
+    throw new Error(`Expected ${totalVerses} vectors with ${EMBEDDING_DIM} dimensions each.`);
+  }
   console.log(`Loaded ${totalVerses} verse references and ${floatArray.length / EMBEDDING_DIM} float vectors.`);
 
   // Check existing count in Turso
@@ -108,7 +115,15 @@ async function main() {
 
   console.log('\n[3/4] Rebuilding DiskANN vector index (idx_verse_embeddings)...');
   const tIndex = Date.now();
-  await client.execute('CREATE INDEX IF NOT EXISTS idx_verse_embeddings ON verse_embeddings(libsql_vector_idx(embedding))');
+  const existingIndex = await client.execute({
+    sql: "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?",
+    args: ['idx_verse_embeddings'],
+  });
+  if (existingIndex.rows.length > 0) {
+    await client.execute('REINDEX idx_verse_embeddings');
+  } else {
+    await client.execute('CREATE INDEX idx_verse_embeddings ON verse_embeddings(libsql_vector_idx(embedding))');
+  }
   console.log(`Vector index rebuilt in ${((Date.now() - tIndex) / 1000).toFixed(1)}s!`);
 
   console.log('\n[4/4] Verifying Turso database state...');
@@ -127,6 +142,9 @@ async function main() {
             JOIN verse_embeddings as v ON v.rowid = top.id`,
       args: [jhnJson],
     });
+    if (!searchRes.rows.some(row => row.verse_id === 'JHN 3:16')) {
+      throw new Error('Vector index did not return JHN 3:16 for its own embedding.');
+    }
     console.log('Results:');
     searchRes.rows.forEach((r, idx) => console.log(`  ${idx + 1}. ${r.verse_id}`));
   }

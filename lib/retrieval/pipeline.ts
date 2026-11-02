@@ -23,7 +23,7 @@ import {
   RETRIEVAL_ENRICHMENT_LIMITS,
   RETRIEVAL_SCORE_WEIGHTS,
 } from './types';
-import type { RankedVerse, RetrievalInstrumentation } from './types';
+import type { RankedVerse, RetrievalInstrumentation, VerseResult } from './types';
 import { shouldRerank, rerankCandidates, RERANK_MAX_CANDIDATES } from './reranker';
 import type { WorkersAiBinding } from './reranker';
 import { cloneVerses, normalizeVerses, dedupeByVerseId, escapeLikePattern } from './verse-utils';
@@ -124,20 +124,26 @@ async function getVerseTopicDataset(): Promise<Map<string, Map<string, number>> 
       try {
         const raw = (await import('../../data/verse-topics.json')).default as { items?: VerseTopicRecord[] };
         const items = Array.isArray(raw?.items) ? raw.items : [];
-        const map = new Map<string, Map<string, number>>();
-        for (const item of items) {
-          const verseId = String(item.verseId || '').trim().toUpperCase();
-          if (!verseId) continue;
-          const assignments = new Map<string, number>();
-          for (const topic of item.topics ?? []) {
-            const id = String(topic.id || '').trim().toLowerCase();
-            const confidence = Math.max(0, Math.min(1, Number(topic.confidence ?? 0)));
-            if (!id || confidence <= 0) continue;
-            assignments.set(id, Math.max(assignments.get(id) ?? 0, confidence));
+        const index: Record<string, Record<string, number>> = Object.create(null);
+        for (let i = 0; i < items.length; i++) {
+          const item = items[i];
+          if (!item.verseId || !item.topics) continue;
+          const rec: Record<string, number> = Object.create(null);
+          for (let j = 0; j < item.topics.length; j++) {
+            const t = item.topics[j];
+            if (t.id && t.confidence) rec[t.id.toLowerCase()] = t.confidence;
           }
-          if (assignments.size > 0) map.set(verseId, assignments);
+          index[item.verseId.toUpperCase()] = rec;
         }
-        return map;
+        return {
+          get: (verseId: string) => {
+            const found = index[verseId];
+            if (!found) return undefined;
+            return {
+              get: (topicId: string) => found[topicId] ?? 0,
+            };
+          },
+        } as unknown as Map<string, Map<string, number>>;
       } catch (error) {
         verseTopicDatasetPromise = null;
         console.warn('[retrieval] verse-topics.json missing/invalid; topic boost disabled.', error);
@@ -254,14 +260,17 @@ export async function applyDeterministicReranker(
 ): Promise<Array<{ verseId: string; finalScore: number; semanticSimilarity?: number }>> {
   if (candidates.length === 0) return [];
 
-  const metadataConfidence = await getVerseMetadataConfidenceMap();
   const directRefs = new Set(directRefIds.map((id) => id.trim().toUpperCase()));
   const primaryRefs = candidates.slice(0, topK).map((c) => c.verseId.trim().toUpperCase());
   const primaryRefSet = new Set(primaryRefs);
   const crossReferenceSet = new Set<string>();
-  const verseTopicDataset = matchedTopics && matchedTopics.size > 0 ? await getVerseTopicDataset() : null;
 
-  const crossReferences = await Promise.all(primaryRefs.map((reference) => getCrossReferences(reference)));
+  const [metadataConfidence, verseTopicDataset, crossReferences] = await Promise.all([
+    getVerseMetadataConfidenceMap(),
+    matchedTopics && matchedTopics.size > 0 ? getVerseTopicDataset() : Promise.resolve(null),
+    Promise.all(primaryRefs.map((reference) => getCrossReferences(reference))),
+  ]);
+
   for (const refs of crossReferences) {
     for (const ref of refs) {
       const normalized = ref.reference.trim().toUpperCase();
@@ -399,10 +408,6 @@ export async function retrieveContextForQuery(
 
   const topK = clampTopK();
   const { domain, intent, expandedQuery, normalizedQuery, negationHints } = classifyAndExpand(query);
-  const matchedTopics =
-    ENABLE_TOPIC_RETRIEVAL_BOOST
-      ? await detectMatchedTopicsWithDataset(normalizedQuery)
-      : new Set<string>();
   const matchedPericopes = matchPericopes(query);
   const hasMatchedPericopes = matchedPericopes.length > 0;
   const directRefs = extractDirectReferences(normalizedQuery);
@@ -434,10 +439,14 @@ export async function retrieveContextForQuery(
 
     attachIndexedOriginals(focusedVerses);
     const enrichStartedAt = performance.now();
-    const enriched = await enrichOriginalLanguages(focusedVerses);
+    // Optimization #4: Selective Enrichment
+    // Only enrich the focal target verses (exactVerses), not cross-references.
+    await Promise.all([
+      enrichOriginalLanguages(exactVerses),
+      applyTranslationOverride(focusedVerses, translation),
+    ]);
     recordRetrievalMetric(instrumentation, 'enrich_ms', enrichStartedAt);
-    const translated = await applyTranslationOverride(enriched, translation);
-    const deduped = dedupeByVerseId(translated);
+    const deduped = dedupeByVerseId(focusedVerses);
     const normalized = normalizeVerses(deduped).slice(0, topK);
     await setCachedRetrievalContext({ query, translation, version: CONTEXT_CACHE_VERSION }, normalized).catch(
       (err) => console.warn('Failed to cache retrieval context', err)
@@ -447,52 +456,61 @@ export async function retrieveContextForQuery(
 
   // Hybrid search path (with query decomposition for compound/comparison queries)
   const subQueries = decomposeQuery(query);
-  let hybridResults: Awaited<ReturnType<typeof hybridSearch>> = [];
-
-  if (subQueries.length > 1) {
-    const subResults = await Promise.all(
-      subQueries.map((subQ) => {
-        const { expandedQuery: subExpanded, negationHints: subNeg } = classifyAndExpand(subQ);
-        return hybridSearch(
-          subExpanded,
-          { topK, translation, negationHints: subNeg, topicalExpansionMode: true },
-          debugState
+  const hybridSearchPromise: Promise<VerseResult[]> = subQueries.length > 1
+    ? (async () => {
+        const subResults = await Promise.all(
+          subQueries.map((subQ) => {
+            const { expandedQuery: subExpanded, negationHints: subNeg } = classifyAndExpand(subQ);
+            return hybridSearch(
+              subExpanded,
+              { topK, translation, negationHints: subNeg, topicalExpansionMode: true, aiBinding },
+              debugState
+            );
+          })
         );
-      })
-    );
 
-    const scoreMap = new Map<string, { result: (typeof subResults)[0][0]; rrf: number }>();
-    for (const resList of subResults) {
-      resList.forEach((r, rank) => {
-        const key = r.verseId.trim().toUpperCase();
-        const prev = scoreMap.get(key);
-        const rrfInc = 1 / (60 + rank + 1);
-        if (prev) {
-          prev.rrf += rrfInc;
-        } else {
-          scoreMap.set(key, { result: r, rrf: rrfInc });
+        const scoreMap = new Map<string, { result: (typeof subResults)[0][0]; rrf: number }>();
+        for (const resList of subResults) {
+          resList.forEach((r, rank) => {
+            const key = r.verseId.trim().toUpperCase();
+            const prev = scoreMap.get(key);
+            const rrfInc = 1 / (60 + rank + 1);
+            if (prev) {
+              prev.rrf += rrfInc;
+            } else {
+              scoreMap.set(key, { result: r, rrf: rrfInc });
+            }
+          });
         }
-      });
-    }
-    hybridResults = Array.from(scoreMap.values())
-      .sort((a, b) => b.rrf - a.rrf)
-      .slice(0, topK * 2)
-      .map((entry) => entry.result);
-  } else {
-    hybridResults = await hybridSearch(
-      expandedQuery,
-      { topK, translation, negationHints, topicalExpansionMode: intent === 'TOPICAL_QUERY' },
-      debugState
-    );
-  }
-  const clusterScores = await getClusterBoostScores(normalizedQuery);
-  const passageCandidates =
-    ENABLE_PASSAGE_RETRIEVAL
-      ? mergeOverlappingPassages(
-        await fetchPassageWindowCandidates(normalizedQuery, RETRIEVAL_ENRICHMENT_LIMITS.maxPassageCandidates),
-        RETRIEVAL_ENRICHMENT_LIMITS.passageOverlapMergeThreshold
-      )
-      : [];
+        return Array.from(scoreMap.values())
+          .sort((a, b) => b.rrf - a.rrf)
+          .slice(0, topK * 2)
+          .map((entry) => entry.result);
+      })()
+    : hybridSearch(
+        expandedQuery,
+        { topK, translation, negationHints, topicalExpansionMode: intent === 'TOPICAL_QUERY', aiBinding },
+        debugState
+      );
+
+  const matchedTopicsPromise = ENABLE_TOPIC_RETRIEVAL_BOOST
+    ? detectMatchedTopicsWithDataset(normalizedQuery)
+    : Promise.resolve(new Set<string>());
+
+  const clusterScoresPromise = getClusterBoostScores(normalizedQuery);
+
+  const passageCandidatesPromise = ENABLE_PASSAGE_RETRIEVAL
+    ? fetchPassageWindowCandidates(normalizedQuery, RETRIEVAL_ENRICHMENT_LIMITS.maxPassageCandidates)
+        .then((raw) => mergeOverlappingPassages(raw, RETRIEVAL_ENRICHMENT_LIMITS.passageOverlapMergeThreshold))
+    : Promise.resolve([]);
+
+  const [hybridResults, matchedTopics, clusterScores, passageCandidates] = await Promise.all([
+    hybridSearchPromise,
+    matchedTopicsPromise,
+    clusterScoresPromise,
+    passageCandidatesPromise,
+  ]);
+
   const passageScores = buildPassageSignalScores(passageCandidates);
 
   // GraphRAG expansion (off by default; gated by ENABLE_GRAPH_RAG)
@@ -641,43 +659,44 @@ export async function retrieveContextForQuery(
   const expansionIds = limitedIds.slice(0, expansionLimit);
   const remainingIds = limitedIds.slice(expansionLimit);
 
-  const [batchExpanded, remainingVerses] = await Promise.all([
+  const passageRetrievalEnabled =
+    ENABLE_PASSAGE_RETRIEVAL &&
+    (intent === 'VERSE_EXPLANATION' ||
+      isLowRetrievalConfidence(hybridResults, topK, TSK_CONFIG.MIN_RETRIEVAL_CONFIDENCE));
+
+  const passageVerseIds = passageRetrievalEnabled
+    ? Array.from(
+        new Set(
+          passageCandidates
+            .slice(0, RETRIEVAL_ENRICHMENT_LIMITS.maxPassageCandidates)
+            .flatMap((candidate) => candidate.verseIds)
+        )
+      )
+    : [];
+
+  const [batchExpanded, remainingVerses, passageVerses] = await Promise.all([
     fetchContextWindowsBatch(expansionIds, translation, 1),
     remainingIds.length > 0 ? fetchVersesByIds(remainingIds, translation) : Promise.resolve([]),
+    passageVerseIds.length > 0 ? fetchVersesByIds(passageVerseIds, translation) : Promise.resolve([]),
   ]);
 
-  const expandedVerses: VerseContext[] = [...batchExpanded, ...remainingVerses];
-  let verses = expandedVerses;
+  let verses: VerseContext[] = [...batchExpanded, ...remainingVerses];
 
-  const passageRetrievalEnabled =
-    intent === 'VERSE_EXPLANATION' ||
-    isLowRetrievalConfidence(hybridResults, topK, TSK_CONFIG.MIN_RETRIEVAL_CONFIDENCE);
-  if (ENABLE_PASSAGE_RETRIEVAL && passageRetrievalEnabled) {
-    const mergedPassages = passageCandidates;
-    const passageVerseIds = Array.from(
-      new Set(
-        mergedPassages
-          .slice(0, RETRIEVAL_ENRICHMENT_LIMITS.maxPassageCandidates)
-          .flatMap((candidate) => candidate.verseIds)
-      )
-    );
-    if (passageVerseIds.length > 0) {
-      const passageVerses = await fetchVersesByIds(passageVerseIds, translation);
-      const byRef = new Map(verses.map((v) => [v.reference.trim().toUpperCase(), v]));
-      for (const verse of passageVerses) {
-        byRef.set(verse.reference.trim().toUpperCase(), verse);
-      }
-      const directRefSet = new Set(directRefIds.map((id) => id.trim().toUpperCase()));
-      const ordered = Array.from(byRef.values()).sort((a, b) => {
-        const aRef = a.reference.trim().toUpperCase();
-        const bRef = b.reference.trim().toUpperCase();
-        const aDirect = directRefSet.has(aRef) ? 1 : 0;
-        const bDirect = directRefSet.has(bRef) ? 1 : 0;
-        if (aDirect !== bDirect) return bDirect - aDirect;
-        return aRef.localeCompare(bRef);
-      });
-      verses = ordered;
+  if (passageVerses.length > 0) {
+    const byRef = new Map(verses.map((v) => [v.reference.trim().toUpperCase(), v]));
+    for (const verse of passageVerses) {
+      byRef.set(verse.reference.trim().toUpperCase(), verse);
     }
+    const directRefSet = new Set(directRefIds.map((id) => id.trim().toUpperCase()));
+    const ordered = Array.from(byRef.values()).sort((a, b) => {
+      const aRef = a.reference.trim().toUpperCase();
+      const bRef = b.reference.trim().toUpperCase();
+      const aDirect = directRefSet.has(aRef) ? 1 : 0;
+      const bDirect = directRefSet.has(bRef) ? 1 : 0;
+      if (aDirect !== bDirect) return bDirect - aDirect;
+      return aRef.localeCompare(bRef);
+    });
+    verses = ordered;
   }
 
   recordRetrievalMetric(instrumentation, 'fetch_verses_db_ms', fetchVersesStartedAt);
@@ -717,10 +736,17 @@ export async function retrieveContextForQuery(
 
   attachIndexedOriginals(postProcessed);
   const enrichStartedAt = performance.now();
-  const enriched = await enrichOriginalLanguages(postProcessed);
+  // Optimization #4: Selective Enrichment
+  // Enrich top focal verses (up to 3) deeply with MorphHB/OpenGNT/definitions.
+  // Context-window and background verses already have in-memory indexed Strong's tags.
+  const FOCAL_ENRICHMENT_LIMIT = 3;
+  const focalVerses = postProcessed.slice(0, FOCAL_ENRICHMENT_LIMIT);
+  await Promise.all([
+    enrichOriginalLanguages(focalVerses),
+    applyTranslationOverride(postProcessed, translation),
+  ]);
   recordRetrievalMetric(instrumentation, 'enrich_ms', enrichStartedAt);
-  const translated = await applyTranslationOverride(enriched, translation);
-  const deduped = dedupeByVerseId(translated);
+  const deduped = dedupeByVerseId(postProcessed);
   const finalLimit = matchedPericopes.length > 0 ? effectiveLimit : topK;
   const normalized = normalizeVerses(deduped).slice(0, finalLimit);
 

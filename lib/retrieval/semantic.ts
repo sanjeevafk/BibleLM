@@ -1,261 +1,125 @@
-import fs from 'fs';
-import path from 'path';
-import type { RankedVerse } from './types';
 import { getCachedEmbedding, setCachedEmbedding } from '../cache';
+import { getDbPool } from '../db';
 import { classifyAndExpand } from '../query-utils';
-import { createGroq } from '@ai-sdk/groq';
-import { generateText } from 'ai';
+import type { RankedVerse } from './types';
+import type { WorkersAiBinding } from './reranker';
 
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
-const GEMINI_EMBEDDING_MODEL =
-  process.env.GEMINI_EMBEDDING_MODEL || 'models/gemini-embedding-2';
-const EMBEDDING_DIM = 1024;
+const EMBEDDING_MODEL = '@cf/baai/bge-small-en-v1.5';
+const EMBEDDING_DIMENSIONS = 384;
+const VECTOR_INDEX = 'idx_verse_embeddings';
+let warnedAboutVectorIndexFallback = false;
 
-let binaryVectorsPromise: Promise<Map<string, Float32Array> | null> | null = null;
+function parseEmbedding(raw: unknown): number[] | null {
+  const isNumberArray = (value: unknown): value is number[] =>
+    Array.isArray(value) &&
+    value.length === EMBEDDING_DIMENSIONS &&
+    value.every((item) => typeof item === 'number' && Number.isFinite(item));
 
-/**
- * Lazy loads the precomputed 1024-dimensional binary embeddings if present.
- */
-async function getPrecomputedVectors(): Promise<Map<string, Float32Array> | null> {
-  if (binaryVectorsPromise) return binaryVectorsPromise;
+  if (isNumberArray(raw)) return raw;
+  if (!raw || typeof raw !== 'object') return null;
 
-  binaryVectorsPromise = (async () => {
-    try {
-      const rootDir = process.cwd();
-      const bgeBinPath = path.join(rootDir, 'data', 'embeddings', 'bge-large-en-v1.5-1024.bin');
-      const bgeOrderPath = path.join(rootDir, 'data', 'embeddings', 'bge-large-en-v1.5-1024-order.json');
-      const geminiBinPath = path.join(rootDir, 'data', 'embeddings', 'gemini-embedding-2-1024.bin');
-      const geminiOrderPath = path.join(rootDir, 'data', 'embeddings', 'gemini-embedding-2-1024-order.json');
+  const data = (raw as { data?: unknown }).data;
+  if (isNumberArray(data)) return data;
+  if (!Array.isArray(data)) return null;
 
-      const binPath = (typeof fs.existsSync === 'function' && fs.existsSync(bgeBinPath) && fs.existsSync(bgeOrderPath))
-        ? bgeBinPath
-        : geminiBinPath;
-      const orderPath = (typeof fs.existsSync === 'function' && fs.existsSync(bgeBinPath) && fs.existsSync(bgeOrderPath))
-        ? bgeOrderPath
-        : geminiOrderPath;
-
-      if (typeof fs.existsSync === 'function' && fs.existsSync(binPath) && fs.existsSync(orderPath)) {
-        const orderRaw = fs.readFileSync(orderPath, 'utf8');
-        const order = JSON.parse(orderRaw) as string[];
-        const binBuffer = fs.readFileSync(binPath);
-        const floatArray = new Float32Array(
-          binBuffer.buffer,
-          binBuffer.byteOffset,
-          binBuffer.byteLength / 4
-        );
-
-        const map = new Map<string, Float32Array>();
-        order.forEach((ref, idx) => {
-          const start = idx * EMBEDDING_DIM;
-          const slice = floatArray.subarray(start, start + EMBEDDING_DIM);
-          map.set(ref.toUpperCase(), slice);
-        });
-
-        console.log(`[semantic] Loaded ${map.size} precomputed 1024-dim verse embeddings into memory.`);
-        return map;
-      }
-    } catch (err) {
-      console.warn('[semantic] Precomputed vector loading skipped/failed:', err);
-    }
-    return null;
-  })();
-
-  return binaryVectorsPromise;
-}
-
-/**
- * Fetches batch embeddings from Gemini API with outputDimensionality = 1024.
- */
-async function fetchGeminiEmbeddings(texts: string[]): Promise<number[][] | null> {
-  if (!GEMINI_API_KEY || texts.length === 0) return null;
-
-  try {
-    const requests = texts.map((text) => ({
-      model: GEMINI_EMBEDDING_MODEL,
-      content: { parts: [{ text }] },
-      outputDimensionality: EMBEDDING_DIM,
-    }));
-
-    const url = `https://generativelanguage.googleapis.com/v1beta/${GEMINI_EMBEDDING_MODEL}:batchEmbedContents?key=${GEMINI_API_KEY}`;
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ requests }),
-    });
-
-    if (!response.ok) {
-      const errText = await response.text();
-      console.warn('[retrieval] Gemini embedding error:', response.status, errText);
-      return null;
-    }
-
-    const data = (await response.json()) as { embeddings?: Array<{ values?: number[] }> };
-    if (!Array.isArray(data.embeddings)) return null;
-
-    return data.embeddings.map((item) => item.values || []);
-  } catch (error) {
-    console.warn('[retrieval] Gemini embedding network failed:', error);
-    return null;
+  const first = data[0];
+  if (isNumberArray(first)) return first;
+  if (first && typeof first === 'object') {
+    const embedding = (first as { embedding?: unknown }).embedding;
+    if (isNumberArray(embedding)) return embedding;
   }
+  return null;
 }
 
-/**
- * Embeds a search query into a 1024-dimensional vector using gemini-embedding-2.
- */
-export async function embedQuery(query: string): Promise<number[] | null> {
+/** Embed a query with the same BGE model used to build the Turso index. */
+export async function embedQuery(
+  query: string,
+  aiBinding?: WorkersAiBinding | null
+): Promise<number[] | null> {
+  if (!aiBinding || typeof aiBinding.run !== 'function') return null;
+
   const normalized = classifyAndExpand(query).normalizedQuery.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!normalized) return null;
+
   const cacheKey = {
     normalizedQuery: normalized,
-    embeddingModel: `${GEMINI_EMBEDDING_MODEL}:${EMBEDDING_DIM}`,
+    embeddingModel: `${EMBEDDING_MODEL}:${EMBEDDING_DIMENSIONS}`,
   };
-
   const cachedEmbedding = await getCachedEmbedding(cacheKey);
-  if (cachedEmbedding && cachedEmbedding.length === EMBEDDING_DIM) {
+  if (cachedEmbedding?.length === EMBEDDING_DIMENSIONS && cachedEmbedding.every(Number.isFinite)) {
     return cachedEmbedding;
   }
 
-  const embeddings = await fetchGeminiEmbeddings([normalized]);
-  if (!embeddings || embeddings.length === 0 || embeddings[0].length !== EMBEDDING_DIM) {
+  try {
+    const raw = await aiBinding.run(EMBEDDING_MODEL, { text: normalized });
+    const embedding = parseEmbedding(raw);
+    if (!embedding) {
+      console.warn('[semantic] Workers AI returned an invalid BGE embedding; skipping vector search.');
+      return null;
+    }
+
+    await setCachedEmbedding(cacheKey, embedding);
+    return embedding;
+  } catch (error) {
+    console.warn('[semantic] Workers AI embedding failed; skipping vector search.', error);
     return null;
   }
-
-  const embedding = embeddings[0];
-  await setCachedEmbedding(cacheKey, embedding);
-  return embedding;
 }
 
-/**
- * Reranks candidate verses using 1024-dimensional cosine similarity.
- * Prefers instant precomputed vectors if available; falls back to dynamic fetch or LLM.
- */
-export async function rankSemanticFromQueryEmbedding(
-  queryEmbedding: number[],
-  candidates: RankedVerse[],
-  verseTexts: Map<string, string>
+/** Retrieve nearest verses from Turso, falling back to an exact distance scan. */
+export async function searchSemanticCandidates(
+  query: string,
+  limit: number,
+  aiBinding?: WorkersAiBinding | null
 ): Promise<RankedVerse[]> {
-  if (!queryEmbedding || candidates.length === 0) return candidates;
+  const embedding = await embedQuery(query, aiBinding);
+  if (!embedding) return [];
+
+  const db = getDbPool();
+  if (!db) return [];
+
+  const queryVector = JSON.stringify(embedding);
+  const candidateLimit = Math.max(1, Math.floor(limit));
+  let rows: Array<{ verse_id: string }> = [];
 
   try {
-    const precomputed = await getPrecomputedVectors();
-    const scoredCandidates: RankedVerse[] = [];
-    const missingCandidates: Array<{ candidate: RankedVerse; text: string }> = [];
-
-    for (const candidate of candidates) {
-      const normId = candidate.verseId.trim().toUpperCase();
-      const precomputedVector = precomputed?.get(normId);
-
-      if (precomputedVector && precomputedVector.length === EMBEDDING_DIM) {
-        const similarity = dotProduct(queryEmbedding, precomputedVector);
-        scoredCandidates.push({
-          ...candidate,
-          score: similarity,
-          semanticSimilarity: similarity,
-        });
-      } else {
-        const text = verseTexts.get(candidate.verseId) || '';
-        missingCandidates.push({ candidate, text });
-      }
-    }
-
-    // Dynamic embed fallback for any candidates not present in precomputed table
-    if (missingCandidates.length > 0) {
-      const textsToEmbed = missingCandidates
-        .map((m) => m.text)
-        .filter((t) => t.trim().length > 0);
-
-      const dynamicVectors = textsToEmbed.length > 0 ? await fetchGeminiEmbeddings(textsToEmbed) : null;
-
-      missingCandidates.forEach((item, idx) => {
-        const vec = dynamicVectors?.[idx];
-        const similarity = vec && vec.length === EMBEDDING_DIM
-          ? dotProduct(queryEmbedding, vec)
-          : Number.NEGATIVE_INFINITY;
-
-        scoredCandidates.push({
-          ...item.candidate,
-          score: similarity,
-          semanticSimilarity: similarity,
-        });
-      });
-    }
-
-    return scoredCandidates.sort((a, b) => b.score - a.score);
+    const result = await db.query<{ verse_id: string }>(
+      `SELECT verses.verse_id AS verse_id
+       FROM vector_top_k('${VECTOR_INDEX}', vector32($1), $2) AS nearest
+       JOIN verse_embeddings AS verses ON verses.rowid = nearest.id`,
+      [queryVector, candidateLimit]
+    );
+    rows = result.rows;
   } catch (error) {
-    console.warn('[retrieval] Semantic ranking failed, skipping semantic re-ranking:', error);
-    return candidates;
+    console.warn('[semantic] Turso vector index unavailable; using exact distance scan.', error);
   }
-}
 
-export async function reRankSemantic(
-  query: string,
-  candidates: RankedVerse[],
-  verseTexts: Map<string, string>
-): Promise<RankedVerse[]> {
-  const queryEmbedding = await embedQuery(query);
-  if (!queryEmbedding) return candidates;
-  return rankSemanticFromQueryEmbedding(queryEmbedding, candidates, verseTexts);
-}
-
-export async function rankWithLLMReranker(
-  query: string,
-  candidates: RankedVerse[],
-  verseTexts: Map<string, string>
-): Promise<RankedVerse[]> {
-  const apiKey = process.env.GROQ_API_KEY;
-  if (!apiKey || candidates.length <= 1) return candidates;
-
-  try {
-    const present = candidates
-      .map((c) => ({ candidate: c, text: verseTexts.get(c.verseId) || '' }))
-      .filter((c) => c.text.trim().length > 0)
-      .slice(0, 15);
-
-    if (present.length === 0) return candidates;
-
-    const groq = createGroq({ apiKey });
-    const prompt = `Rank candidate Bible verses from MOST relevant to LEAST relevant for the user query.
-Output ONLY a JSON array of verse IDs in ranked order, e.g. ["EXO 20:3", "EXO 20:2"].
-
-Query: "${query}"
-
-Candidates:
-${present.map((p, i) => `${i + 1}. [${p.candidate.verseId}] "${p.text}"`).join('\n')}
-
-Ranked IDs JSON:`;
-
-    const result = await generateText({
-      model: groq(process.env.GROQ_PRIMARY_MODEL || 'openai/gpt-oss-20b'),
-      prompt,
-      temperature: 0.0,
-    });
-
-    const match = result.text.match(/\[[\s\S]*?\]/);
-    if (!match) return candidates;
-
-    const rankedIds: string[] = JSON.parse(match[0]);
-    const rankMap = new Map<string, number>();
-    rankedIds.forEach((id, idx) => rankMap.set(id.trim().toUpperCase(), idx + 1));
-
-    return [...candidates].sort((a, b) => {
-      const rankA = rankMap.get(a.verseId.toUpperCase()) ?? 999;
-      const rankB = rankMap.get(b.verseId.toUpperCase()) ?? 999;
-      return rankA - rankB;
-    });
-  } catch (error) {
-    console.warn('[retrieval] LLM reranker failed, falling back to lexical ranking:', error);
-    return candidates;
+  if (rows.length === 0) {
+    if (!warnedAboutVectorIndexFallback) {
+      warnedAboutVectorIndexFallback = true;
+      console.warn('[semantic] Turso vector index returned no candidates; using exact distance scan.');
+    }
+    try {
+      const result = await db.query<{ verse_id: string }>(
+        `SELECT verse_id
+         FROM verse_embeddings
+         ORDER BY vector_distance_cos(embedding, vector32($1)) ASC
+         LIMIT $2`,
+        [queryVector, candidateLimit]
+      );
+      rows = result.rows;
+    } catch (error) {
+      console.warn('[semantic] Turso vector distance scan failed; keeping lexical results.', error);
+      return [];
+    }
   }
-}
 
-/**
- * Dot product for normalized 1024-dimensional embeddings (cosine similarity).
- */
-function dotProduct(a: number[] | Float32Array, b: number[] | Float32Array): number {
-  if (!a || !b || a.length !== b.length) return 0;
-  let sum = 0;
-  const len = a.length;
-  for (let i = 0; i < len; i += 1) {
-    sum += a[i] * b[i];
-  }
-  return sum;
+  return rows
+    .map((row) => String(row.verse_id || '').trim())
+    .filter(Boolean)
+    .map((verseId) => ({
+      verseId,
+      score: 0,
+      rankLexical: Number.MAX_SAFE_INTEGER,
+    }));
 }

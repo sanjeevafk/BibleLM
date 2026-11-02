@@ -118,6 +118,8 @@ function formatOpenGntLayers(layers: OpenGntVerseLayers): string {
 
 export async function enrichOriginalLanguages(verses: VerseContext[]): Promise<VerseContext[]> {
   const allowExternalFallback = process.env.BIBLELM_DISABLE_EXTERNAL_FALLBACK !== '1';
+  let externalFallbackCount = 0;
+  const MAX_EXTERNAL_FALLBACKS_PER_BATCH = 2;
   const normalizeHebrew = (input: string) =>
     input.replace(/[\u0591-\u05C7]/g, '').replace(/[^\u0590-\u05FF]/g, '');
 
@@ -140,9 +142,11 @@ export async function enrichOriginalLanguages(verses: VerseContext[]): Promise<V
   };
 
   const hydrateOriginals = async (verse: VerseContext) => {
-    await fillMorphCodes(verse);
-    // One batched dictionary lookup per verse instead of N round trips.
-    const dict = await getStrongsEntries(verse.original.map((orig) => orig.strongs));
+    // One batched dictionary lookup per verse, run concurrently with morphology resolution
+    const [, dict] = await Promise.all([
+      fillMorphCodes(verse),
+      getStrongsEntries(verse.original.map((orig) => orig.strongs)),
+    ]);
     for (const orig of verse.original) {
       const dictEntry = dict.get(orig.strongs.trim().toUpperCase());
       if (dictEntry) {
@@ -164,13 +168,14 @@ export async function enrichOriginalLanguages(verses: VerseContext[]): Promise<V
       const verseNum = Number.parseInt(verseRaw, 10);
 
       let hasOriginals = Array.isArray(verse.original) && verse.original.length > 0;
+      let cachedGntLayers: OpenGntVerseLayers | null = null;
       if (hasOriginals && bookRaw && NT_BOOKS.has(bookRaw)) {
         // For NT verses that already have original[] from the DB, backfill
         // contextual interlinear glosses first so we don't blindly show
         // root-form Strong's tags (e.g. "her" for αὐτῷ which means "to him").
-        const gntLayers = await getOpenGNTLayers(verse.reference);
-        if (gntLayers?.morphology && gntLayers.interlinear && gntLayers.interlinear.length > 0) {
-          const interlinearWords = gntLayers.interlinear;
+        cachedGntLayers = await getOpenGNTLayers(verse.reference);
+        if (cachedGntLayers?.morphology && cachedGntLayers.interlinear && cachedGntLayers.interlinear.length > 0) {
+          const interlinearWords = cachedGntLayers.interlinear;
           verse.original = verse.original.map((orig) => {
             const match = interlinearWords.find((iw) => iw.w === orig.word);
             const cleanInterlinear = match?.i && match.i.trim() !== '-'
@@ -193,10 +198,10 @@ export async function enrichOriginalLanguages(verses: VerseContext[]): Promise<V
           hasOriginals = true;
         }
       } else if (bookRaw && NT_BOOKS.has(bookRaw)) {
-        const gntLayers = await getOpenGNTLayers(verse.reference);
-        if (gntLayers?.morphology && gntLayers.morphology.length > 0) {
-          const interlinearWords = gntLayers.interlinear || [];
-          verse.original = gntLayers.morphology.map((w, idx) => {
+        cachedGntLayers = await getOpenGNTLayers(verse.reference);
+        if (cachedGntLayers?.morphology && cachedGntLayers.morphology.length > 0) {
+          const interlinearWords = cachedGntLayers.interlinear || [];
+          verse.original = cachedGntLayers.morphology.map((w, idx) => {
             const matchingInterlinear = interlinearWords[idx]?.w === w.w
               ? interlinearWords[idx]?.i
               : interlinearWords.find((item) => item.w === w.w)?.i;
@@ -217,7 +222,8 @@ export async function enrichOriginalLanguages(verses: VerseContext[]): Promise<V
         }
       }
 
-      if (!hasOriginals && allowExternalFallback) {
+      if (!hasOriginals && allowExternalFallback && externalFallbackCount < MAX_EXTERNAL_FALLBACKS_PER_BATCH) {
+        externalFallbackCount += 1;
         try {
           const isOT = OT_BOOKS.has(verse.reference.split(' ')[0]);
           const trans = isOT ? 'WLC' : 'TR';
@@ -252,7 +258,7 @@ export async function enrichOriginalLanguages(verses: VerseContext[]): Promise<V
       }
       if (bookRaw && cvRaw && NT_BOOKS.has(bookRaw)) {
         layerTasks.push((async () => {
-          const layers = await getOpenGNTLayers(verse.reference);
+          const layers = cachedGntLayers ?? (await getOpenGNTLayers(verse.reference));
           if (layers) verse.openGnt = formatOpenGntLayers(layers);
         })());
         layerTasks.push((async () => {

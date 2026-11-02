@@ -1,40 +1,21 @@
-'use client';
-
 import React from 'react';
-import { Copy, Check } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import type { UIMessage } from 'ai';
+import { Icon } from './Icon';
 import type { VerseContext } from '@/lib/bible-fetch';
 import {
   normalizeOriginalLanguageEntries,
   type StructuredChatResponse,
   type StructuredVerseResponse,
 } from '@/lib/verse-response';
-import { MessageContent, buildMarkdownComponents } from './MessageContent';
+import { MessageContent } from './MessageContent';
 import { MessageCitations, type VerseBlock } from './MessageCitations';
+import { messageText, type ChatMessage, type ChatMessageMetadata } from './chat-types';
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-function getMessageText(message: UIMessage): string {
-  const m = message as any;
-  if (typeof m.content === 'string') return m.content;
-  if (typeof m.text === 'string') return m.text;
-
-  if (Array.isArray(m.content)) {
-    return m.content
-      .map((part: any) => (typeof part === 'string' ? part : part.text || part.value || ''))
-      .join('');
-  }
-
-  if (Array.isArray(m.parts)) {
-    return m.parts
-      .map((part: any) => (part.text || part.value || (part.type === 'text' ? part.text : '')))
-      .join('');
-  }
-
-  return '';
+function getMessageText(message: ChatMessage): string {
+  return messageText(message);
 }
 
 function extractReference(lines: string[]): string | null {
@@ -304,15 +285,6 @@ function preprocessContent(text: string): string {
 // Types
 // ---------------------------------------------------------------------------
 
-type MessageMetadata = {
-  modelUsed?: string;
-  fallbackUsed?: boolean;
-  finalFallback?: boolean;
-  verses?: VerseContext[];
-  metadata?: { translation?: string };
-  response?: StructuredChatResponse;
-};
-
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
@@ -322,7 +294,7 @@ export const Message = React.memo(function Message({
   onExploreVerse,
   isStreaming = false,
 }: {
-  message: UIMessage;
+    message: ChatMessage;
   onExploreVerse?: (reference: string) => void;
   /** True while this assistant message is still streaming in. */
   isStreaming?: boolean;
@@ -330,9 +302,9 @@ export const Message = React.memo(function Message({
   const isUser = message.role === 'user';
   const [copied, setCopied] = React.useState(false);
   const messageText = getMessageText(message);
-  const metadata = (message as any).metadata as MessageMetadata | undefined;
+  const metadata = message.metadata as ChatMessageMetadata | undefined;
   const verses = metadata?.verses;
-  const structuredResponse = metadata?.response;
+  const structuredResponse = metadata?.response ?? metadata?.metadata?.response;
 
   const structuredSections = React.useMemo(() => {
     if (!Array.isArray(structuredResponse?.sections)) return [];
@@ -381,20 +353,13 @@ export const Message = React.memo(function Message({
     return pendingBlocks.map((block) => block.markdown).join('\n\n');
   }, [isStreaming, hasCompleteBlocks, pendingBlocks]);
 
-  const markdownComponents = React.useMemo(() => buildMarkdownComponents(), []);
-
   return (
-    <div className={`group flex w-full my-6 animate-in fade-in slide-in-from-bottom-2 duration-300 ${isUser ? 'justify-end' : 'justify-start'}`}>
-      <div className={`relative flex flex-col max-w-[94%] sm:max-w-[85%] md:max-w-[82%] px-0 py-0 rounded-2xl transition-all duration-200 ${
-          isUser
-            ? 'bg-gradient-to-br from-blue-600 to-blue-700 text-white rounded-br-sm shadow-md hover:shadow-lg px-4 py-3'
-            : 'bg-card text-foreground border border-border/50 shadow-sm hover:shadow-md'
-        }`}
-      >
-        <div className={`text-sm sm:text-[15px] leading-relaxed break-words [overflow-wrap:anywhere] ${!isUser && 'px-5 py-4 sm:px-6 sm:py-5'}`}>
+    <div className={`message-row${isUser ? ' message-row--user' : ''}`}>
+      <div className={`message-bubble ${isUser ? 'message-bubble--user' : 'message-bubble--assistant'}`}>
+        <div className="message-text">
           {/* Preamble / analysis summary */}
           {(preamble || fallbackSummary) && (
-            <MessageContent content={preamble || fallbackSummary} components={markdownComponents} />
+            <MessageContent content={preamble || fallbackSummary} />
           )}
 
           {/* Citation cards (terminated blocks only while streaming) */}
@@ -407,30 +372,29 @@ export const Message = React.memo(function Message({
 
           {/* In-flight partial verse text renders as standard text */}
           {pendingMarkdown && (
-            <MessageContent content={pendingMarkdown} components={markdownComponents} />
+            <MessageContent content={pendingMarkdown} />
           )}
 
           {/* Postamble */}
           {postamble && (
-            <div className="mt-8 border-t border-border/40 pt-6">
-              <MessageContent content={postamble} components={markdownComponents} />
+            <div className="message-postamble">
+              <MessageContent content={postamble} />
             </div>
           )}
         </div>
 
         {!isUser && (
-          <div className="flex justify-end px-5 pb-3 sm:px-6">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-8 gap-1.5 px-2 text-xs text-muted-foreground/70 hover:text-primary sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100 focus-visible:opacity-100 transition-opacity"
+          <div className="message-actions">
+            <button
+              type="button"
+              className="button button--ghost button--small message-copy"
               onClick={handleCopy}
               title="Copy whole response"
               aria-label="Copy whole response"
             >
-              {copied ? <Check className="h-3.5 w-3.5 text-green-500" /> : <Copy className="h-3.5 w-3.5" />}
+              {copied ? <Icon name="check" /> : <Icon name="copy" />}
               <span>{copied ? 'Copied' : 'Copy'}</span>
-            </Button>
+            </button>
           </div>
         )}
       </div>

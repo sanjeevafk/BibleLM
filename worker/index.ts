@@ -1,71 +1,95 @@
-import { Hono } from 'hono';
-import { cors } from 'hono/cors';
-import type { Ai } from '@cloudflare/workers-types';
+import type { WorkerEnv } from './types';
 import { handleChat } from './routes/chat';
 import { handleHealth } from './routes/health';
 import { handleEvaluate } from './routes/evaluate';
 import { handleKeepAlive } from './routes/keep-alive';
 
-export type Bindings = {
-  ASSETS?: { fetch: (req: Request) => Promise<Response> };
-  GROQ_API_KEY?: string;
-  GROQ_PRIMARY_MODEL?: string;
-  GROQ_SECONDARY_MODEL?: string;
-  UPSTASH_REDIS_REST_URL?: string;
-  UPSTASH_REDIS_REST_TOKEN?: string;
-  /** Cloudflare Workers AI binding (optional; neural re-rank only). */
-  AI?: Ai;
-  DATABASE_URL?: string;
-  POSTGRES_URL?: string;
-  EVAL_SECRET?: string;
-  [key: string]: unknown;
+const CORS_ALLOWED_METHODS = 'GET,HEAD,PUT,POST,DELETE,PATCH,QUERY';
+
+function createPreflightResponse(request: Request): Response {
+  const headers = new Headers({
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': CORS_ALLOWED_METHODS,
+  });
+  const requestedHeaders = request.headers.get('Access-Control-Request-Headers');
+  if (requestedHeaders) {
+    headers.set(
+      'Access-Control-Allow-Headers',
+      requestedHeaders.split(',').map((header) => header.trim()).join(',')
+    );
+    headers.append('Vary', 'Access-Control-Request-Headers');
+  }
+  return new Response(null, { status: 204, statusText: 'No Content', headers });
+}
+
+function addCorsHeaders(request: Request, response: Response): Response {
+  const headers = new Headers(response.headers);
+  headers.set('Access-Control-Allow-Origin', '*');
+  return new Response(request.method === 'HEAD' ? null : response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+function propagateEnvironment(env: WorkerEnv): void {
+  for (const [key, value] of Object.entries(env)) {
+    if (typeof value === 'string' && !process.env[key]) {
+      process.env[key] = value;
+    }
+  }
+
+  if (process.env.DATABASE_URL && !process.env.POSTGRES_URL) {
+    process.env.POSTGRES_URL = process.env.DATABASE_URL;
+  }
+  if (process.env.POSTGRES_URL && !process.env.DATABASE_URL) {
+    process.env.DATABASE_URL = process.env.POSTGRES_URL;
+  }
+}
+
+async function fetchFromAssets(request: Request, env: WorkerEnv): Promise<Response> {
+  if (!env.ASSETS) {
+    return new Response('Not Found', { status: 404 });
+  }
+
+  const response = await env.ASSETS.fetch(request);
+  if (response.status !== 404 || !request.headers.get('accept')?.includes('text/html')) {
+    return response;
+  }
+
+  const indexUrl = new URL(request.url);
+  indexUrl.pathname = '/index.html';
+  return env.ASSETS.fetch(new Request(indexUrl.toString(), request));
+}
+
+export default {
+  async fetch(request: Request, env: WorkerEnv): Promise<Response> {
+    propagateEnvironment(env);
+
+    if (request.method === 'OPTIONS') {
+      return createPreflightResponse(request);
+    }
+
+    const { pathname } = new URL(request.url);
+    let response: Response;
+
+    if (pathname === '/api/health' && (request.method === 'GET' || request.method === 'HEAD')) {
+      response = await handleHealth();
+    } else if (pathname === '/api/chat' && request.method === 'POST') {
+      response = await handleChat(request, env);
+    } else if (pathname === '/api/evaluate' && request.method === 'POST') {
+      response = await handleEvaluate(request, env);
+    } else if (
+      pathname === '/api/keep-alive' &&
+      (request.method === 'GET' || request.method === 'HEAD')
+    ) {
+      response = await handleKeepAlive(request, env);
+    } else if (pathname.startsWith('/api/')) {
+      response = Response.json({ error: 'Not Found' }, { status: 404 });
+    } else {
+      response = await fetchFromAssets(request, env);
+    }
+
+    return addCorsHeaders(request, response);
+  },
 };
-
-const app = new Hono<{ Bindings: Bindings }>();
-
-app.use('*', cors());
-
-// Propagate Cloudflare Worker env bindings to process.env for downstream modules
-app.use('*', async (c, next) => {
-  if (c.env) {
-    for (const [key, value] of Object.entries(c.env)) {
-      if (typeof value === 'string' && !process.env[key]) {
-        process.env[key] = value;
-      }
-    }
-    // Bidirectional alias for Postgres connection string
-    if (process.env.DATABASE_URL && !process.env.POSTGRES_URL) {
-      process.env.POSTGRES_URL = process.env.DATABASE_URL;
-    }
-    if (process.env.POSTGRES_URL && !process.env.DATABASE_URL) {
-      process.env.DATABASE_URL = process.env.POSTGRES_URL;
-    }
-  }
-  await next();
-});
-
-// API Routes
-app.get('/api/health', handleHealth);
-app.post('/api/chat', handleChat);
-app.post('/api/evaluate', handleEvaluate);
-app.get('/api/keep-alive', handleKeepAlive);
-app.on('HEAD', '/api/keep-alive', handleKeepAlive);
-
-// Guard unmatched API routes from falling through to HTML SPA
-app.all('/api/*', (c) => c.json({ error: 'Not Found' }, 404));
-
-// Fallback to static assets for web pages (production Cloudflare Workers)
-app.all('*', async (c) => {
-  if (c.env?.ASSETS) {
-    const res = await c.env.ASSETS.fetch(c.req.raw);
-    if (res.status === 404 && c.req.header('accept')?.includes('text/html')) {
-      const url = new URL(c.req.url);
-      url.pathname = '/index.html';
-      return c.env.ASSETS.fetch(new Request(url.toString(), c.req.raw));
-    }
-    return res;
-  }
-  return c.text('Not Found', 404);
-});
-
-export default app;

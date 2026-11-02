@@ -1,11 +1,10 @@
-import type { Context } from 'hono';
-import { validateDataIntegrity } from '@/lib/validate-data';
+import { validateDataIntegrity } from '../../lib/validate-data';
 
 /**
  * GET /api/health — lightweight liveness probe for Cloudflare Workers / orchestrators.
  * Checks local data integrity with a short timeout.
  */
-export async function handleHealth(c: Context) {
+export async function handleHealth(): Promise<Response> {
   try {
     await Promise.race([
       validateDataIntegrity(),
@@ -13,16 +12,14 @@ export async function handleHealth(c: Context) {
     ]);
   } catch (error) {
     console.error('[health] data integrity check failed:', error);
-    return c.json(
+    return Response.json(
       { status: 'degraded', timestamp: new Date().toISOString() },
-      503,
-      { 'Cache-Control': 'no-store' }
+      { status: 503, headers: { 'Cache-Control': 'no-store' } }
     );
   }
 
-  return c.json(
+  return Response.json(
     { status: 'ok', timestamp: new Date().toISOString() },
-    200,
-    { 'Cache-Control': 'no-store' }
+    { status: 200, headers: { 'Cache-Control': 'no-store' } }
   );
 }

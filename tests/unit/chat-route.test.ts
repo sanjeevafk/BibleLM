@@ -7,6 +7,9 @@
 import { describe, it, expect } from 'vitest';
 import { normalizeTranslation, parseChatRequest } from '@/worker/lib/validation';
 import { appendConversationHistory } from '@/worker/lib/prompt-builder';
+import { formatDirectScriptureResponse } from '@/worker/lib/response-normalizer';
+import { buildCacheKey } from '@/lib/cache';
+import type { VerseContext } from '@/lib/bible-fetch';
 
 // ---------------------------------------------------------------------------
 // normalizeTranslation
@@ -138,5 +141,53 @@ describe('appendConversationHistory', () => {
     const result = appendConversationHistory('Base prompt', history);
     expect(result).not.toContain('You are a bible assistant');
     expect(result).toContain('User: Tell me about faith');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// formatDirectScriptureResponse & Canonical Cache Keys
+// ---------------------------------------------------------------------------
+
+describe('formatDirectScriptureResponse', () => {
+  it('formats verified scripture with original language glosses', () => {
+    const mockVerses: VerseContext[] = [
+      {
+        reference: 'John 3:16',
+        text: 'For God so loved the world...',
+        translation: 'BSB',
+        original: [
+          {
+            word: 'ἠγάπησεν',
+            strongs: 'G25',
+            gloss: 'loved',
+            transliteration: 'ēgapēsen',
+          },
+        ],
+      } as VerseContext,
+    ];
+
+    const result = formatDirectScriptureResponse(mockVerses, 'BSB');
+    expect(result).toContain('- **John 3:16 (BSB)**: "For God so loved the world..."');
+    expect(result).toContain('**Original language details:**');
+    expect(result).toContain('Greek: `ἠγάπησεν` (G25; ēgapēsen)');
+    expect(result).toContain('Meaning: loved');
+  });
+});
+
+describe('canonical cache normalization', () => {
+  it('converges case, spacing, and delimiter variants to the same cache key', () => {
+    const variants = [
+      'John 3:16',
+      'john 3:16',
+      'John  3:16 ',
+      'john 3 16',
+      'JHN 3:16',
+    ];
+
+    const baseKey = buildCacheKey({ query: variants[0], translation: 'BSB', model: 'scripture-engine:instant' });
+    for (const variant of variants.slice(1)) {
+      const key = buildCacheKey({ query: variant, translation: 'bsb', model: 'scripture-engine:instant' });
+      expect(key).toBe(baseKey);
+    }
   });
 });

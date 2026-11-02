@@ -22,7 +22,7 @@ function sanitizeLogToken(val: unknown): string {
 }
 
 function warnTranslation(message: string, translation?: string, book?: string): void {
-  if (SILENT_TRANSLATION_WARNINGS) return;
+  if (process.env.BIBLELM_SILENT_TRANSLATION_WARNINGS === '1') return;
   const safeMsg = String(message ?? '').replace(/[\r\n\t]/g, ' ');
   const safeTrans = sanitizeLogToken(translation);
   const safeBook = sanitizeLogToken(book);
@@ -441,6 +441,10 @@ export async function getTranslationVerse(
   if (!parsed) return null;
 
   const normalizedTranslation = normalizeTranslation(translation);
+  if (normalizedTranslation === 'BSB') {
+    const indexed = getWebIndexedVerse(`${parsed.book} ${parsed.chapter}:${parsed.verse}${parsed.endVerse ? `-${parsed.endVerse}` : ''}`);
+    if (indexed) return indexed;
+  }
   const data = await loadBook(translation, parsed.book);
   if (!data) {
     if (normalizedTranslation === 'WEB') {
