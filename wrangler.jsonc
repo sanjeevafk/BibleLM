@@ -14,7 +14,10 @@
   "workers_dev": true,
   "preview_urls": false,
   "routes": [
-    { "pattern": "biblelm.sanjeevkumar.me/*", "zone_name": "sanjeevkumar.me" }
+    {
+      "pattern": "biblelm.worksforme.tech",
+      "custom_domain": true
+    }
   ],
   "ai": {
     "binding": "AI"
