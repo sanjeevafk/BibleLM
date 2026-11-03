@@ -5,8 +5,14 @@ export type DbQueryResult<T = unknown> = {
   rowCount?: number;
 };
 
+export type DbBatchStatement = {
+  sql: string;
+  params?: unknown[];
+};
+
 export interface DbPool {
   query<R = unknown>(sql: string, params?: unknown[]): Promise<DbQueryResult<R>>;
+  batch<R = unknown>(statements: DbBatchStatement[]): Promise<DbQueryResult<R>[]>;
 }
 
 let tursoClientInstance: Client | null = null;
@@ -43,6 +49,18 @@ export function getDbPool(): DbPool | null {
         rows: res.rows as unknown as R[],
         rowCount: res.rows.length,
       };
+    },
+    async batch<R = unknown>(statements: DbBatchStatement[]): Promise<DbQueryResult<R>[]> {
+      if (statements.length === 0) return [];
+      const batchArgs = statements.map((stmt) => ({
+        sql: stmt.sql.replace(PG_PLACEHOLDER_RE, '?'),
+        args: (stmt.params as any[]) || [],
+      }));
+      const results = await client.batch(batchArgs, 'read');
+      return results.map((res) => ({
+        rows: res.rows as unknown as R[],
+        rowCount: res.rows.length,
+      }));
     },
   };
 }

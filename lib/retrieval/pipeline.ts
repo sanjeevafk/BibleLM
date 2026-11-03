@@ -26,7 +26,7 @@ import {
 import type { RankedVerse, RetrievalInstrumentation, VerseResult } from './types';
 import { shouldRerank, rerankCandidates, RERANK_MAX_CANDIDATES } from './reranker';
 import type { WorkersAiBinding } from './reranker';
-import { cloneVerses, normalizeVerses, dedupeByVerseId, escapeLikePattern } from './verse-utils';
+import { cloneVerses, normalizeVerses, dedupeByVerseId, escapeLikePattern, parseReferenceKey } from './verse-utils';
 import { applyTopicGuards, applyCuratedTopicalLists } from './topic-guards';
 import { rustGraphExpand as graphRagExpand } from '../rust-bridge';
 import {
@@ -677,11 +677,34 @@ export async function retrieveContextForQuery(
       )
     : [];
 
-  const [batchExpanded, remainingVerses, passageVerses] = await Promise.all([
-    fetchContextWindowsBatch(expansionIds, translation, 1),
-    remainingIds.length > 0 ? fetchVersesByIds(remainingIds, translation) : Promise.resolve([]),
-    passageVerseIds.length > 0 ? fetchVersesByIds(passageVerseIds, translation) : Promise.resolve([]),
-  ]);
+  // Unified single-hop bulk fetch:
+  // Collect window refs, remaining IDs, and passage candidates into a single deduplicated pass.
+  // Completely eliminates up to 3 separate parallel/sequential DB round-trips to Turso.
+  const windowRefs = new Set<string>();
+  for (const verseId of expansionIds) {
+    const parsed = parseReferenceKey(verseId);
+    if (!parsed) continue;
+    for (let i = -1; i <= 1; i++) {
+      const v = parsed.verse + i;
+      if (v > 0) {
+        windowRefs.add(`${parsed.book} ${parsed.chapter}:${v}`);
+      }
+    }
+  }
+
+  const allTargetIds = Array.from(new Set([...windowRefs, ...remainingIds, ...passageVerseIds]));
+  const allTargetVerses = await fetchVersesByIds(allTargetIds, translation);
+  const targetVerseMap = new Map(allTargetVerses.map((v) => [v.reference.trim().toUpperCase(), v]));
+
+  const batchExpanded = Array.from(windowRefs)
+    .map((ref) => targetVerseMap.get(ref.trim().toUpperCase()))
+    .filter((v): v is VerseContext => Boolean(v));
+  const remainingVerses = remainingIds
+    .map((id) => targetVerseMap.get(id.trim().toUpperCase()))
+    .filter((v): v is VerseContext => Boolean(v));
+  const passageVerses = passageVerseIds
+    .map((id) => targetVerseMap.get(id.trim().toUpperCase()))
+    .filter((v): v is VerseContext => Boolean(v));
 
   let verses: VerseContext[] = [...batchExpanded, ...remainingVerses];
 

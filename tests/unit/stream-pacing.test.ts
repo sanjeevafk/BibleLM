@@ -25,4 +25,20 @@ describe('streamTextFromContent', () => {
     const result = await streamTextFromContent('', MESSAGES);
     await expect(result.text).resolves.toBe('');
   });
+
+  it('delivers first burst chunks with ultra-low latency', async () => {
+    const words = Array.from({ length: 50 }, (_, i) => `word${i}`).join(' ');
+    const result = await streamTextFromContent(words, MESSAGES);
+    const start = performance.now();
+    let firstChunkReceived = false;
+    for await (const chunk of result.textStream) {
+      if (!firstChunkReceived) {
+        firstChunkReceived = true;
+        const timeToFirst = performance.now() - start;
+        // Burst chunk must arrive in < 15ms
+        expect(timeToFirst).toBeLessThan(15);
+      }
+    }
+    expect(firstChunkReceived).toBe(true);
+  });
 });

@@ -3,6 +3,7 @@ import { handleChat } from './routes/chat';
 import { handleHealth } from './routes/health';
 import { handleEvaluate } from './routes/evaluate';
 import { handleKeepAlive } from './routes/keep-alive';
+import { ensureDbReady } from '../lib/db';
 
 const CORS_ALLOWED_METHODS = 'GET,HEAD,PUT,POST,DELETE,PATCH,QUERY';
 
@@ -77,6 +78,8 @@ export default {
       if (pathname === '/api/health' && (request.method === 'GET' || request.method === 'HEAD')) {
         response = await handleHealth();
       } else if (pathname === '/api/chat' && request.method === 'POST') {
+        // Speculative pre-warm: overlaps Turso connection/TLS handshake with body parsing
+        ensureDbReady().catch(() => {});
         response = await handleChat(request, env);
       } else if (pathname === '/api/evaluate' && request.method === 'POST') {
         response = await handleEvaluate(request, env);

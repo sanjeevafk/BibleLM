@@ -8,7 +8,7 @@
  *  - Context utilization diagnostics
  */
 
-import { simulateReadableStream, streamText } from 'ai';
+import { streamText } from 'ai';
 import type { VerseContext } from '../../lib/bible-fetch';
 import {
   buildStructuredVerseResponse,
@@ -397,6 +397,57 @@ function wordDeltas(input: string): string[] {
   return deltas.length > 0 ? deltas : [input];
 }
 
+function createAdaptivePlaybackStream(
+  chunks: Array<Record<string, unknown>>,
+  options: {
+    hasLiveChunks?: boolean;
+    burstRatio?: number;
+    pacedDelayMs?: number;
+  } = {}
+): ReadableStream<Record<string, unknown>> {
+  const {
+    hasLiveChunks = false,
+    burstRatio = 0.3,
+    pacedDelayMs = process.env.BENCHMARK_NO_PACING === '1' ? 0 : 1,
+  } = options;
+
+  let index = 0;
+  if (hasLiveChunks || process.env.BENCHMARK_NO_PACING === '1') {
+    return new ReadableStream({
+      pull(controller) {
+        if (index < chunks.length) {
+          controller.enqueue(chunks[index++]);
+        } else {
+          controller.close();
+        }
+      },
+    });
+  }
+
+  const totalDeltas = chunks.filter((c) => c.type === 'text-delta').length;
+  const burstCutoff = Math.floor(totalDeltas * burstRatio);
+  let deltaCount = 0;
+
+  return new ReadableStream({
+    async pull(controller) {
+      if (index < chunks.length) {
+        const chunk = chunks[index++];
+        if (chunk.type === 'text-delta') {
+          deltaCount++;
+          // First 30% of text deltas (title, verses, lead paragraph) burst immediately (0ms).
+          // Remaining 70% stream smoothly at 1ms.
+          if (deltaCount > burstCutoff && pacedDelayMs > 0) {
+            await new Promise((resolve) => setTimeout(resolve, pacedDelayMs));
+          }
+        }
+        controller.enqueue(chunk);
+      } else {
+        controller.close();
+      }
+    },
+  });
+}
+
 export async function streamTextFromContent(
   text: string,
   messages: Array<{ role: string; content: string }>,
@@ -418,26 +469,20 @@ export async function streamTextFromContent(
     provider: 'cache',
     modelId: 'cache',
     doStream: async () => ({
-      stream: simulateReadableStream({
-        initialDelayInMs: 0,
-        // Pace synthesized playback at ~2ms per word-pair so the UI shows smooth
-        // progress without imposing multi-second latency penalties on cache replay.
-        chunkDelayInMs: hasLiveChunks ? 0 : (process.env.BENCHMARK_NO_PACING === '1' ? 0 : 2),
-        chunks: [
-          { type: 'stream-start', warnings: [] },
-          { type: 'text-start', id: 'text-1' },
-          ...textDeltas,
-          { type: 'text-end', id: 'text-1' },
-          {
-            type: 'finish',
-            finishReason: { unified: 'stop', raw: undefined },
-            usage: {
-              inputTokens: { total: 0, noCache: 0, cacheRead: 0, cacheWrite: 0 },
-              outputTokens: { total: text.length, text: text.length, reasoning: 0 },
-            },
+      stream: createAdaptivePlaybackStream([
+        { type: 'stream-start', warnings: [] },
+        { type: 'text-start', id: 'text-1' },
+        ...textDeltas,
+        { type: 'text-end', id: 'text-1' },
+        {
+          type: 'finish',
+          finishReason: { unified: 'stop', raw: undefined },
+          usage: {
+            inputTokens: { total: 0, noCache: 0, cacheRead: 0, cacheWrite: 0 },
+            outputTokens: { total: text.length, text: text.length, reasoning: 0 },
           },
-        ],
-      }),
+        },
+      ], { hasLiveChunks }),
     }),
   };
 
