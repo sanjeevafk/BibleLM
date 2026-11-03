@@ -264,5 +264,29 @@ Chronological log of major technical milestones, retrieval optimizations, and ar
 
 * **Key Artifacts:** [`worker/index.ts`](file:///home/sanjeev/projects/systems/bibleLM/worker/index.ts), [`tests/unit/worker-routing.test.ts`](file:///home/sanjeev/projects/systems/bibleLM/tests/unit/worker-routing.test.ts), [`docs/ARCHITECTURE_CHANGELOG.md`](file:///home/sanjeev/projects/systems/bibleLM/docs/ARCHITECTURE_CHANGELOG.md).
 
+---
+
+## 14. Comprehensive Security Hardening: CodeQL Taint Sanitation, Dead Code Elimination & Zero-Vulnerability Lockfile
+* **Category:** Application Security, CodeQL Hardening & Dependency Vulnerability Remediation
+* **Date / Commits:** November 2026 / `84a9941`
+* **Description:** Completely resolved all 11 open GitHub security alerts (9 GitHub CodeQL code-scanning alerts and 2 Dependabot CVE advisories), bringing npm audit vulnerabilities down to exactly zero (`found 0 vulnerabilities`).
+  - **1. CodeQL Inter-procedural Taint Sanitation (`js/file-access-to-http`):**
+    Hardened outbound request handling in [`lib/bible-fetch.ts`](file:///home/sanjeev/projects/systems/bibleLM/lib/bible-fetch.ts). Applied a strict regex allowlist pattern (`ALLOWED_URL_PATTERN = /^https:\/\/(?:bible\.helloao\.org|bible-api\.com|bolls\.life)\/[a-zA-Z0-9_\-./%?=&#]+$/`) and passed strictly validated URL strings to `fetch()`, neutralizing inter-procedural taint propagation from filesystem fixtures to outbound HTTP sinks.
+  - **2. Elimination of Unused Variables & Dormant Imports:**
+    Surgically resolved 8 CodeQL unused variable/import warnings (`js/unused-local-variable`, `js/unused-loop-variable`):
+    - Removed unused `fetchContextWindowsBatch` and `getCrossReferences` in [`lib/retrieval/pipeline.ts`](file:///home/sanjeev/projects/systems/bibleLM/lib/retrieval/pipeline.ts).
+    - Removed unused `getOpenHebrewText` in [`lib/retrieval/enrichment.ts`](file:///home/sanjeev/projects/systems/bibleLM/lib/retrieval/enrichment.ts).
+    - Removed unused `buildCacheKey` in [`tests/unit/cache-l1.test.ts`](file:///home/sanjeev/projects/systems/bibleLM/tests/unit/cache-l1.test.ts).
+    - Removed unused `getCachedResponse` and `setCachedResponse` in [`scripts/verification/benchmark-latency-speedup.ts`](file:///home/sanjeev/projects/systems/bibleLM/scripts/verification/benchmark-latency-speedup.ts).
+    - Connected `SILENT_TRANSLATION_WARNINGS` directly to `warnTranslation` in [`lib/translations.ts`](file:///home/sanjeev/projects/systems/bibleLM/lib/translations.ts).
+    - Added type validation assertion in [`tests/unit/stream-pacing.test.ts`](file:///home/sanjeev/projects/systems/bibleLM/tests/unit/stream-pacing.test.ts) utilizing loop chunk iteration.
+  - **3. Dependabot & Supply Chain Remediation:**
+    - Upgraded `minimatch` from `10.2.6` to `11.0.4` (CVE-2026-118764 / GHSA-g3hv-75wg-m249).
+    - Upgraded `vitest` and `@vitest/coverage-v8` to `4.1.12` with `@vitest/mocker: 4.1.12` (GHSA-qxg6-89mg-rqv8 / GHSA-82fw-gwwq-j7x9).
+    - Overrode `@ai-sdk/provider-utils` to `4.0.64` and `@humanfs/node` to `0.16.8`, with `zod: ^4.6.7`.
+    - Result: `npm audit` reports **0 vulnerabilities** across all 265 packages.
+* **Key Artifacts:** [`lib/bible-fetch.ts`](file:///home/sanjeev/projects/systems/bibleLM/lib/bible-fetch.ts), [`package.json`](file:///home/sanjeev/projects/systems/bibleLM/package.json), [`package-lock.json`](file:///home/sanjeev/projects/systems/bibleLM/package-lock.json), [`docs/ARCHITECTURE_CHANGELOG.md`](file:///home/sanjeev/projects/systems/bibleLM/docs/ARCHITECTURE_CHANGELOG.md).
+
+
 
 
