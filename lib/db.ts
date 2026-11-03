@@ -45,11 +45,15 @@ export function getDbPool(): DbPool | null {
   };
 }
 
+let isDbReadyCached = false;
+
 export async function ensureDbReady(): Promise<void> {
+  if (isDbReadyCached) return;
   const client = getTursoClient();
   if (client) {
     try {
       await client.execute('SELECT 1');
+      isDbReadyCached = true;
     } catch (err) {
       console.warn('[db] Turso ping check warning:', err);
     }

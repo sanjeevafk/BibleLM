@@ -116,12 +116,16 @@ function formatOpenGntLayers(layers: OpenGntVerseLayers): string {
 // Main enrichment entry point
 // ---------------------------------------------------------------------------
 
+const HEBREW_CANTILLATION_RE = /[\u0591-\u05C7]/g;
+const HEBREW_NON_CHARS_RE = /[^\u0590-\u05FF]/g;
+const PUNCT_STRIP_RE = /^[,.;:!?]+|[,.;:!?]+$/g;
+
 export async function enrichOriginalLanguages(verses: VerseContext[]): Promise<VerseContext[]> {
   const allowExternalFallback = process.env.BIBLELM_DISABLE_EXTERNAL_FALLBACK !== '1';
   let externalFallbackCount = 0;
   const MAX_EXTERNAL_FALLBACKS_PER_BATCH = 2;
   const normalizeHebrew = (input: string) =>
-    input.replace(/[\u0591-\u05C7]/g, '').replace(/[^\u0590-\u05FF]/g, '');
+    input.replace(HEBREW_CANTILLATION_RE, '').replace(HEBREW_NON_CHARS_RE, '');
 
   const fillMorphCodes = async (verse: VerseContext): Promise<void> => {
     const parsed = parseReferenceKey(verse.reference);
@@ -130,14 +134,28 @@ export async function enrichOriginalLanguages(verses: VerseContext[]): Promise<V
     const morphWords = await getMorphhbWords(parsed.book, parsed.chapter, parsed.verse);
     if (!morphWords || morphWords.length === 0) return;
 
+    const morphByExact = new Map<string, string>();
+    const morphByStrongs = new Map<string, string>();
+    const morphByWord = new Map<string, string>();
+
+    for (const w of morphWords) {
+      if (w.m) {
+        const normT = normalizeHebrew(w.t);
+        if (w.s) {
+          morphByStrongs.set(w.s, w.m);
+          morphByExact.set(`${w.s}:${normT}`, w.m);
+        }
+        morphByWord.set(normT, w.m);
+      }
+    }
+
     for (const original of verse.original) {
       if (original.morph) continue;
       const normalizedWord = normalizeHebrew(original.word || '');
-      const exact = morphWords.find((w) => w.s === original.strongs && normalizeHebrew(w.t) === normalizedWord);
-      const byStrongs = morphWords.find((w) => w.s === original.strongs);
-      const byWord = morphWords.find((w) => normalizeHebrew(w.t) === normalizedWord);
-      const match = exact || byStrongs || byWord;
-      if (match?.m) original.morph = match.m;
+      const match = (original.strongs ? morphByExact.get(`${original.strongs}:${normalizedWord}`) : undefined)
+        || (original.strongs ? morphByStrongs.get(original.strongs) : undefined)
+        || morphByWord.get(normalizedWord);
+      if (match) original.morph = match;
     }
   };
 
@@ -176,11 +194,14 @@ export async function enrichOriginalLanguages(verses: VerseContext[]): Promise<V
         cachedGntLayers = await getOpenGNTLayers(verse.reference);
         if (cachedGntLayers?.morphology && cachedGntLayers.interlinear && cachedGntLayers.interlinear.length > 0) {
           const interlinearWords = cachedGntLayers.interlinear;
+          const interlinearMap = new Map<string, string>();
+          for (const iw of interlinearWords) {
+            if (iw.w && iw.i && iw.i.trim() !== '-') {
+              interlinearMap.set(iw.w, iw.i.trim().replace(PUNCT_STRIP_RE, '').trim());
+            }
+          }
           verse.original = verse.original.map((orig) => {
-            const match = interlinearWords.find((iw) => iw.w === orig.word);
-            const cleanInterlinear = match?.i && match.i.trim() !== '-'
-              ? match.i.trim().replace(/^[,.;:!?]+|[,.;:!?]+$/g, '').trim()
-              : undefined;
+            const cleanInterlinear = interlinearMap.get(orig.word);
             return {
               ...orig,
               gloss: cleanInterlinear || orig.gloss,
@@ -201,12 +222,18 @@ export async function enrichOriginalLanguages(verses: VerseContext[]): Promise<V
         cachedGntLayers = await getOpenGNTLayers(verse.reference);
         if (cachedGntLayers?.morphology && cachedGntLayers.morphology.length > 0) {
           const interlinearWords = cachedGntLayers.interlinear || [];
+          const interlinearMap = new Map<string, string>();
+          for (const iw of interlinearWords) {
+            if (iw.w && iw.i && iw.i.trim() !== '-') {
+              interlinearMap.set(iw.w, iw.i.trim().replace(PUNCT_STRIP_RE, '').trim());
+            }
+          }
           verse.original = cachedGntLayers.morphology.map((w, idx) => {
             const matchingInterlinear = interlinearWords[idx]?.w === w.w
               ? interlinearWords[idx]?.i
-              : interlinearWords.find((item) => item.w === w.w)?.i;
+              : interlinearMap.get(w.w);
             const cleanInterlinear = matchingInterlinear && matchingInterlinear.trim() !== '-'
-              ? matchingInterlinear.trim().replace(/^[,.;:!?]+|[,.;:!?]+$/g, '').trim()
+              ? matchingInterlinear.trim().replace(PUNCT_STRIP_RE, '').trim()
               : undefined;
 
             return {
