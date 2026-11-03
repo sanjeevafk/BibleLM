@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
-  buildCacheKey,
   getCachedResponse,
   setCachedResponse,
   clearL1Cache,

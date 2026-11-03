@@ -22,7 +22,7 @@ function sanitizeLogToken(val: unknown): string {
 }
 
 function warnTranslation(message: string, translation?: string, book?: string): void {
-  if (process.env.BIBLELM_SILENT_TRANSLATION_WARNINGS === '1') return;
+  if (SILENT_TRANSLATION_WARNINGS) return;
   const safeMsg = String(message ?? '').replace(/[\r\n\t]/g, ' ');
   const safeTrans = sanitizeLogToken(translation);
   const safeBook = sanitizeLogToken(book);

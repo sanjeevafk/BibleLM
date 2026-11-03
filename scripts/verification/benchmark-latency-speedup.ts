@@ -12,7 +12,7 @@ import { performance } from 'perf_hooks';
 import { retrieveContextForQuery } from '../../lib/retrieval/pipeline';
 import { formatDirectScriptureResponse, normalizeResponseContent } from '../../worker/lib/response-normalizer';
 import { rustScrubCitations as scrubInvalidCitations } from '../../lib/rust-bridge';
-import { buildCacheKey, getCachedResponse, setCachedResponse } from '../../lib/cache';
+import { buildCacheKey } from '../../lib/cache';
 import { classifyAndExpand } from '../../lib/query-utils';
 
 const TEST_QUERIES = [

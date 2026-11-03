@@ -6,7 +6,7 @@
 
 import { getCachedRetrievalContext, setCachedRetrievalContext } from '../cache';
 import { classifyAndExpand, decomposeQuery } from '../query-utils';
-import { getCrossReferences, getCrossReferencesBatch } from '../datasets/tsk';
+import { getCrossReferencesBatch } from '../datasets/tsk';
 import {
   ENABLE_DETERMINISTIC_RERANKER,
   ENABLE_GRAPH_RAG,
@@ -41,7 +41,6 @@ import {
   fetchPassageWindowCandidates,
   mergeOverlappingPassages,
   fetchVersesByIds,
-  fetchContextWindowsBatch,
   attachIndexedOriginals,
   applyTranslationOverride,
   retrieveContextViaApis,

@@ -48,7 +48,8 @@
     "ai": "^6.0.116",
     "pg": "^8.20.0",
     "react": "^19.2.4",
-    "react-dom": "^19.2.4"
+    "react-dom": "^19.2.4",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260911.1",
@@ -58,7 +59,7 @@
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.1.1",
-    "@vitest/coverage-v8": "^4.1.5",
+    "@vitest/coverage-v8": "^4.1.12",
     "dotenv": "^17.3.1",
     "eslint": "^9.39.4",
     "playwright": "^1.62.1",
@@ -66,11 +67,14 @@
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.70.1",
     "vite": "^8.3.5",
-    "vitest": "^4.1.5",
+    "vitest": "^4.1.12",
     "wrangler": "^4.156.2"
   },
   "overrides": {
-    "minimatch": "^10.2.6",
+    "minimatch": "^11.0.4",
+    "@vitest/mocker": "^4.1.12",
+    "@ai-sdk/provider-utils": "^4.0.64",
+    "@humanfs/node": "^0.16.8",
     "brace-expansion": "^5.0.12",
     "source-map-js": "^1.2.2",
     "undici": "^7.30.1",

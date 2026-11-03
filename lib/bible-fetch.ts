@@ -52,8 +52,10 @@ function buildExternalUrl(
   return url;
 }
 
+const ALLOWED_URL_PATTERN = /^https:\/\/(?:bible\.helloao\.org|bible-api\.com|bolls\.life)\/[a-zA-Z0-9_\-./%?=&#]+$/;
+
 function isAllowedExternalUrl(url: URL, source: keyof typeof EXTERNAL_FETCH_SOURCES): boolean {
-  return url.protocol === 'https:' && url.origin === EXTERNAL_FETCH_SOURCES[source];
+  return url.protocol === 'https:' && url.origin === EXTERNAL_FETCH_SOURCES[source] && ALLOWED_URL_PATTERN.test(url.href);
 }
 
 function logExternalFetchWarning(payload: Record<string, unknown>): void {
@@ -64,7 +66,8 @@ export async function fetchExternalWithTimeoutBudget(
   url: URL,
   options: ExternalFetchBudgetOptions
 ): Promise<Response | null> {
-  if (!isAllowedExternalUrl(url, options.source)) {
+  const targetUrl = url.href;
+  if (!isAllowedExternalUrl(url, options.source) || !ALLOWED_URL_PATTERN.test(targetUrl)) {
     logExternalFetchWarning({
       source: options.source,
       reason: 'blocked_disallowed_url',
@@ -92,7 +95,7 @@ export async function fetchExternalWithTimeoutBudget(
     const timeoutId = setTimeout(() => controller.abort(), perAttemptTimeoutMs);
 
     try {
-      const response = await fetch(url, {
+      const response = await fetch(targetUrl, {
         method: 'GET',
         signal: controller.signal
       });

@@ -32,6 +32,7 @@ describe('streamTextFromContent', () => {
     const start = performance.now();
     let firstChunkReceived = false;
     for await (const chunk of result.textStream) {
+      expect(typeof chunk).toBe('string');
       if (!firstChunkReceived) {
         firstChunkReceived = true;
         const timeToFirst = performance.now() - start;

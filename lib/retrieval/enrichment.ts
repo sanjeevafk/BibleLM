@@ -5,7 +5,6 @@
 
 import { getMorphForVerse as getMorphhbWords } from '../datasets/morphhb';
 import { getStrongsEntries } from '../datasets/strongs';
-import { getOpenHebrewText } from '../datasets/open-hebrew-bible';
 import type { OpenHebrewVerseLayers } from '../datasets/open-hebrew-bible';
 import { getOpenGNTLayers, type OpenGntVerseLayers } from '../opengnt';
 import { getTranslationVerse } from '../translations';
