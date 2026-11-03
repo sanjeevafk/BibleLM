@@ -226,6 +226,18 @@ export async function rustSearch(query: string, topK: number): Promise<VerseResu
     }
   }
 
+  // 2. Turso FTS5 (Remote database execution, 0ms Worker CPU overhead)
+  try {
+    const { searchTursoFts } = await import('./retrieval/turso-fts');
+    const ftsHits = await searchTursoFts(query, topK);
+    if (ftsHits && ftsHits.length > 0) {
+      return ftsHits;
+    }
+  } catch (err) {
+    console.warn('[rust-bridge] Turso FTS search failed, falling back to local BM25:', err);
+  }
+
+  // 3. In-memory BM25 fallback (Local dev / tests without active DB)
   const engine = await getBM25Engine();
   const hits = engine.search(query, topK);
   return hits.map((h) => ({
