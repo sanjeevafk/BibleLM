@@ -275,13 +275,6 @@ export async function enrichOriginalLanguages(verses: VerseContext[]): Promise<V
       }
 
       const layerTasks: Array<Promise<void>> = [];
-      if (bookRaw && cvRaw && OT_BOOKS.has(bookRaw) && !Number.isNaN(chapterNum) && !Number.isNaN(verseNum)) {
-        layerTasks.push((async () => {
-          // Turso-first preformatted string; falls back to local layers.
-          const text = await getOpenHebrewText(bookRaw, chapterNum, verseNum);
-          if (text) verse.openHebrew = text;
-        })());
-      }
       if (bookRaw && cvRaw && NT_BOOKS.has(bookRaw)) {
         layerTasks.push((async () => {
           const layers = cachedGntLayers ?? (await getOpenGNTLayers(verse.reference));
