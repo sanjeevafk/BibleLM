@@ -46,7 +46,14 @@ export async function getBM25Engine(): Promise<BM25Engine> {
         // structurally valid. Actual verse text for final results is resolved
         // via fetchVersesByIds() in verse-fetch.ts (which uses a static bundled
         // import — handled once by the Next.js bundler, not on every cold start).
-        const state = (await import('../../data/bm25-state.json')).default;
+        const statePath = path.join(process.cwd(), 'data', 'bm25-state.json');
+        let state: any = null;
+        if (fs.existsSync(statePath)) {
+          state = JSON.parse(await fs.promises.readFile(statePath, 'utf8'));
+        }
+        if (!state) {
+          throw new Error('bm25-state.json not available');
+        }
 
         engine = BM25Engine.createFromState(state, undefined, {
           k1: RETRIEVAL_CONFIG.bm25.k1,
