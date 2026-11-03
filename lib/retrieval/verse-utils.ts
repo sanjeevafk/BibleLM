@@ -15,13 +15,19 @@ export const FALLBACK_STOPWORDS = new Set([
   'a', 'an', 'about', 'christian', 'christians', 'bible', 'say',
 ]);
 
+const NON_ALPHANUMERIC_WHITESPACE_RE = /[^a-z0-9\s]/g;
+const WHITESPACE_SPLIT_RE = /\s+/;
+const PARSE_REF_KEY_RE = /^([A-Z0-9]{3})\s+(\d+):(\d+)/i;
+const PARSE_REF_RANGE_RE = /^([1-3]?[A-Z]{2,3})\s+(\d+):(\d+)(?:[-–](\d+))?$/i;
+const ESCAPE_LIKE_RE = /[\\%_]/g;
+
 export function tokenizeFallbackQuery(query: string): string[] {
   return Array.from(
     new Set(
       query
         .toLowerCase()
-        .replace(/[^a-z0-9\s]/g, ' ')
-        .split(/\s+/)
+        .replace(NON_ALPHANUMERIC_WHITESPACE_RE, ' ')
+        .split(WHITESPACE_SPLIT_RE)
         .map((token) => token.trim())
         .filter((token) => token.length >= 3 && !FALLBACK_STOPWORDS.has(token))
     )
@@ -40,7 +46,7 @@ export type ParsedReference = {
 };
 
 export function parseReferenceKey(reference: string): { book: string; chapter: number; verse: number } | null {
-  const match = reference.trim().match(/^([A-Z0-9]{3})\s+(\d+):(\d+)/i);
+  const match = reference.trim().match(PARSE_REF_KEY_RE);
   if (!match) return null;
   return {
     book: match[1].toUpperCase(),
@@ -50,7 +56,7 @@ export function parseReferenceKey(reference: string): { book: string; chapter: n
 }
 
 export function parseReferenceRange(reference: string): ParsedReference | null {
-  const match = reference.match(/^([1-3]?[A-Z]{2,3})\s+(\d+):(\d+)(?:[-–](\d+))?$/i);
+  const match = reference.match(PARSE_REF_RANGE_RE);
   if (!match) return null;
   const [, book, chapter, verseStart, verseEnd] = match;
   const start = Number.parseInt(verseStart, 10);
@@ -167,5 +173,5 @@ export function normalizeVerses(verses: VerseContext[]): VerseContext[] {
  * Use with `... LIKE $n ESCAPE '\\'`.
  */
 export function escapeLikePattern(value: string): string {
-  return value.replace(/[\\%_]/g, (m) => `\\${m}`);
+  return value.replace(ESCAPE_LIKE_RE, (m) => `\\${m}`);
 }

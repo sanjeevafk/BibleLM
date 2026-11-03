@@ -23,6 +23,7 @@ import type { GraphRagResult } from './retrieval/graph-rag';
 import { scrubInvalidCitations as tsScrubInvalidCitations } from '../worker/lib/citation-scrubber';
 import { graphRagExpand as tsGraphRagExpand } from './retrieval/graph-rag';
 import { getBM25Engine } from './retrieval/search';
+import { searchTursoFts } from './retrieval/turso-fts';
 
 export interface BiblelmWasmModule {
   init_panic_hook(): void;
@@ -228,7 +229,6 @@ export async function rustSearch(query: string, topK: number): Promise<VerseResu
 
   // 2. Turso FTS5 (Remote database execution, 0ms Worker CPU overhead)
   try {
-    const { searchTursoFts } = await import('./retrieval/turso-fts');
     const ftsHits = await searchTursoFts(query, topK);
     if (ftsHits && ftsHits.length > 0) {
       return ftsHits;

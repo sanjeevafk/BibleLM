@@ -1,4 +1,6 @@
 import { loadDataset, resolveDatasetPath } from './base';
+import { getDbPool } from '../db';
+import { decodeTskRefs } from './turso-schema';
 
 export type TskCrossReference = {
   reference: string;
@@ -287,7 +289,6 @@ export async function getCrossReferences(reference: string): Promise<TskCrossRef
 
   // Turso-first (uploaded by scripts/upload-enrichment-to-turso.ts).
   try {
-    const { getDbPool } = await import('../db');
     const pool = getDbPool();
     if (pool) {
       const res = await pool.query<{ refs?: unknown }>(
@@ -296,7 +297,6 @@ export async function getCrossReferences(reference: string): Promise<TskCrossRef
       );
       const raw = res.rows[0]?.refs;
       if (typeof raw === 'string') {
-        const { decodeTskRefs } = await import('./turso-schema');
         const decoded = decodeTskRefs(JSON.parse(raw));
         if (decoded) return dedupeRefs(decoded);
       }
@@ -308,6 +308,53 @@ export async function getCrossReferences(reference: string): Promise<TskCrossRef
   const index = await loadTskIndex();
   const raw = index.get(normalized) || [];
   return dedupeRefs(raw);
+}
+
+/**
+ * Batched cross-reference lookup in a single round-trip query.
+ * Eliminates N+1 HTTP calls to Turso during deterministic re-ranking.
+ */
+export async function getCrossReferencesBatch(
+  references: string[]
+): Promise<Map<string, TskCrossReference[]>> {
+  const result = new Map<string, TskCrossReference[]>();
+  const normalized = Array.from(
+    new Set(references.map((r) => r.trim().toUpperCase()).filter(Boolean))
+  );
+  if (normalized.length === 0) return result;
+
+  try {
+    const pool = getDbPool();
+    if (pool) {
+      const placeholders = normalized.map(() => '?').join(', ');
+      const res = await pool.query<{ verse_id: string; refs?: unknown }>(
+        `SELECT verse_id, refs FROM tsk_refs WHERE verse_id IN (${placeholders})`,
+        normalized
+      );
+      for (const row of res.rows) {
+        if (typeof row.refs === 'string') {
+          const decoded = decodeTskRefs(JSON.parse(row.refs));
+          if (decoded) result.set(row.verse_id.toUpperCase(), dedupeRefs(decoded));
+        }
+      }
+      if (result.size === normalized.length) return result;
+    }
+  } catch {
+    // Fall through to local index fallback
+  }
+
+  const missing = normalized.filter((ref) => !result.has(ref));
+  if (missing.length > 0) {
+    const index = await loadTskIndex().catch(() => null);
+    if (index) {
+      for (const ref of missing) {
+        const raw = index.get(ref) || [];
+        result.set(ref, dedupeRefs(raw));
+      }
+    }
+  }
+
+  return result;
 }
 
 function dedupeRefs(raw: TskCrossReference[]): TskCrossReference[] {

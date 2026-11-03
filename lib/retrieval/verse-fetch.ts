@@ -54,6 +54,36 @@ function getBibleIndex(): Record<string, VerseContext> {
   return bibleIndexCache;
 }
 
+const DIRECT_REF_REGEX =
+  /\b(?:([1-3])\s*)?(Gen|Exo|Lev|Num|Deu|Jos|Jdg|Rut|Sa|Ki|Ch|Ezr|Neh|Est|Job|Ps|Pro|Ecc|Song|Isa|Jer|Lam|Eze|Ezk|Dan|Hos|Joe|Amo|Oba|Jon|Mic|Nah|Hab|Zep|Hag|Zec|Mal|Mat|Mrk|Luk|Joh|Jhn|Jn|Act|Rom|Cor|Gal|Eph|Phil|Phm|Col|The|Tim|Tit|Heb|Jas|Pet|Jude|Rev)[a-z]*\s+(\d+)(?::(\d+)(?:\s*-\s*(\d+))?)?\b/gi;
+
+const DIRECT_REF_BOOK_MAP: Record<string, string> = {
+  // Law
+  'GEN': 'GEN', 'EXO': 'EXO', 'LEV': 'LEV', 'NUM': 'NUM', 'DEU': 'DEU',
+  // History
+  'JOS': 'JOS', 'JDG': 'JDG', 'RUT': 'RUT', '1SA': '1SA', '2SA': '2SA', '1KI': '1KI', '2KI': '2KI',
+  '1CH': '1CH', '2CH': '2CH', 'EZR': 'EZR', 'NEH': 'NEH', 'EST': 'EST',
+  // Wisdom
+  'JOB': 'JOB', 'PSA': 'PSA', 'PRO': 'PRO', 'ECC': 'ECC', 'SNG': 'SNG',
+  // Prophets
+  'ISA': 'ISA', 'JER': 'JER', 'LAM': 'LAM', 'EZK': 'EZK', 'EZE': 'EZK', 'DAN': 'DAN',
+  'HOS': 'HOS', 'JOL': 'JOL', 'JOE': 'JOL', 'AMO': 'AMO', 'OBA': 'OBA', 'JON': 'JON',
+  'MIC': 'MIC', 'NAM': 'NAM', 'NAH': 'NAM', 'HAB': 'HAB', 'ZEP': 'ZEP', 'HAG': 'HAG',
+  'ZEC': 'ZEC', 'MAL': 'MAL',
+  // Gospels & Acts
+  'MAT': 'MAT', 'MRK': 'MRK', 'MAR': 'MRK', 'LUK': 'LUK', 'JHN': 'JHN', 'JOH': 'JHN', 'ACT': 'ACT',
+  // Epistles
+  'ROM': 'ROM', '1CO': '1CO', '2CO': '2CO', 'GAL': 'GAL', 'EPH': 'EPH', 'PHP': 'PHP', 'PHI': 'PHP',
+  'COL': 'COL', '1TH': '1TH', '2TH': '2TH', '1TI': '1TI', '2TI': '2TI', 'TIT': 'TIT', 'PHM': 'PHM',
+  'HEB': 'HEB', 'JAS': 'JAS', 'JAM': 'JAS', '1PE': '1PE', '2PE': '2PE', '1JN': '1JN', '2JN': '2JN',
+  '3JN': '3JN', 'JUD': 'JUD', 'REV': 'REV',
+  // Shorthand Fallbacks
+  'PS': 'PSA', 'SAM': '1SA', 'KIN': '1KI', 'CHR': '1CH', 'COR': '1CO', 'THE': '1TH',
+  'TIM': '1TI', 'PET': '1PE', '1JO': '1JN', '2JO': '2JN', '3JO': '3JN',
+  '1JOH': '1JN', '2JOH': '2JN', '3JOH': '3JN',
+  '1JHN': '1JN', '2JHN': '2JN', '3JHN': '3JN',
+};
+
 // ---------------------------------------------------------------------------
 // Reference key parsing
 // ---------------------------------------------------------------------------
@@ -63,45 +93,16 @@ export function extractDirectReferences(
 ): Array<{ book: string; chapter: number; verse: number; endVerse?: number }> {
   const results: Array<{ book: string; chapter: number; verse: number; endVerse?: number }> = [];
 
-  const regex = /\b(?:([1-3])\s*)?(Gen|Exo|Lev|Num|Deu|Jos|Jdg|Rut|Sa|Ki|Ch|Ezr|Neh|Est|Job|Ps|Pro|Ecc|Song|Isa|Jer|Lam|Eze|Ezk|Dan|Hos|Joe|Amo|Oba|Jon|Mic|Nah|Hab|Zep|Hag|Zec|Mal|Mat|Mrk|Luk|Joh|Jhn|Jn|Act|Rom|Cor|Gal|Eph|Phil|Phm|Col|The|Tim|Tit|Heb|Jas|Pet|Jude|Rev)[a-z]*\s+(\d+)(?::(\d+)(?:\s*-\s*(\d+))?)?\b/gi;
-
-  const bookMap: Record<string, string> = {
-    // Law
-    'GEN': 'GEN', 'EXO': 'EXO', 'LEV': 'LEV', 'NUM': 'NUM', 'DEU': 'DEU',
-    // History
-    'JOS': 'JOS', 'JDG': 'JDG', 'RUT': 'RUT', '1SA': '1SA', '2SA': '2SA', '1KI': '1KI', '2KI': '2KI',
-    '1CH': '1CH', '2CH': '2CH', 'EZR': 'EZR', 'NEH': 'NEH', 'EST': 'EST',
-    // Wisdom
-    'JOB': 'JOB', 'PSA': 'PSA', 'PRO': 'PRO', 'ECC': 'ECC', 'SNG': 'SNG',
-    // Prophets
-    'ISA': 'ISA', 'JER': 'JER', 'LAM': 'LAM', 'EZK': 'EZK', 'EZE': 'EZK', 'DAN': 'DAN',
-    'HOS': 'HOS', 'JOL': 'JOL', 'JOE': 'JOL', 'AMO': 'AMO', 'OBA': 'OBA', 'JON': 'JON',
-    'MIC': 'MIC', 'NAM': 'NAM', 'NAH': 'NAM', 'HAB': 'HAB', 'ZEP': 'ZEP', 'HAG': 'HAG',
-    'ZEC': 'ZEC', 'MAL': 'MAL',
-    // Gospels & Acts
-    'MAT': 'MAT', 'MRK': 'MRK', 'MAR': 'MRK', 'LUK': 'LUK', 'JHN': 'JHN', 'JOH': 'JHN', 'ACT': 'ACT',
-    // Epistles
-    'ROM': 'ROM', '1CO': '1CO', '2CO': '2CO', 'GAL': 'GAL', 'EPH': 'EPH', 'PHP': 'PHP', 'PHI': 'PHP',
-    'COL': 'COL', '1TH': '1TH', '2TH': '2TH', '1TI': '1TI', '2TI': '2TI', 'TIT': 'TIT', 'PHM': 'PHM',
-    'HEB': 'HEB', 'JAS': 'JAS', 'JAM': 'JAS', '1PE': '1PE', '2PE': '2PE', '1JN': '1JN', '2JN': '2JN',
-    '3JN': '3JN', 'JUD': 'JUD', 'REV': 'REV',
-    // Shorthand Fallbacks
-    'PS': 'PSA', 'SAM': '1SA', 'KIN': '1KI', 'CHR': '1CH', 'COR': '1CO', 'THE': '1TH',
-    'TIM': '1TI', 'PET': '1PE', '1JO': '1JN', '2JO': '2JN', '3JO': '3JN',
-    '1JOH': '1JN', '2JOH': '2JN', '3JOH': '3JN',
-    '1JHN': '1JN', '2JHN': '2JN', '3JHN': '3JN',
-  };
-
-  let match;
-  regex.lastIndex = 0;
-  while ((match = regex.exec(query)) !== null) {
+  let match: RegExpExecArray | null;
+  DIRECT_REF_REGEX.lastIndex = 0;
+  while ((match = DIRECT_REF_REGEX.exec(query)) !== null) {
     const num = match[1] || '';
     const namePart = match[2].toUpperCase().substring(0, 3);
     
     // Attempt lookup with prefix + 3-char name (e.g. '1CO')
     // Fallback to name alone if no numeric prefix found (e.g. 'GEN')
     const key = (num + namePart).trim();
-    let bookCode = bookMap[key] || bookMap[namePart] || key;
+    let bookCode = DIRECT_REF_BOOK_MAP[key] || DIRECT_REF_BOOK_MAP[namePart] || key;
 
     // Handle the case where prefix was provided but not in key (e.g. "2 Samuel" -> num=2, namePart=SAM -> key=2SAM)
     // bookMap['2SAM'] is not there, so it falls back to bookMap['SAM'] ('1SA') then we override '1' with '2'.
@@ -111,7 +112,7 @@ export function extractDirectReferences(
       // e.g. "1 John" -> num=1, namePart=JOH -> bookMap['JOH']='JHN' -> result '1JHN'
       // We check if a numbered variant exists in our map (like 1JOH -> 1JN)
       const numberedKey = num + bookCode;
-      bookCode = bookMap[numberedKey] || (num + bookCode);
+      bookCode = DIRECT_REF_BOOK_MAP[numberedKey] || (num + bookCode);
     }
 
     results.push({
@@ -143,11 +144,8 @@ async function fetchVersesByRefs(
       const placeholders = ids.map(() => '?').join(', ');
       const res = await pool.query<{
         id: string;
-        book: string;
-        chapter: number;
-        verse: number;
         text: string;
-      }>(`SELECT id, book, chapter, verse, text FROM verses WHERE id IN (${placeholders})`, ids);
+      }>(`SELECT id, text FROM verses WHERE id IN (${placeholders})`, ids);
 
       if (res.rows.length > 0) {
         return res.rows.map((row) => ({
@@ -242,45 +240,86 @@ export async function resolveVerseText(verseId: string, translation: string): Pr
 // fetchVersesByIds — bulk fetch with DB-first, API fallback
 // ---------------------------------------------------------------------------
 
+const verseContextCache = new Map<string, VerseContext>();
+const MAX_CACHED_VERSES = 1000;
+
+export function clearVerseContextCache(): void {
+  verseContextCache.clear();
+}
+
 export async function fetchVersesByIds(verseIds: string[], translation: string): Promise<VerseContext[]> {
   if (verseIds.length === 0) return [];
 
-  const refs = verseIds
-    .map((id) => parseReferenceKey(id))
-    .filter((ref): ref is { book: string; chapter: number; verse: number } => Boolean(ref));
-
+  const trans = translation || 'BSB';
   const byId = new Map<string, VerseContext>();
+  const neededIds: string[] = [];
 
-  if (refs.length > 0 && shouldUseDb()) {
-    try {
-      await ensureDbReady();
-      const pool = getDbPool();
-      if (pool) {
-        const rows = await fetchVersesByRefs(pool, refs, translation);
-        for (const row of rows) byId.set(row.reference, row);
-      }
-    } catch (error) {
-      console.warn('DB verse fetch failed; falling back to local/API', error);
+  for (const id of verseIds) {
+    const key = `${id.trim().toUpperCase()}:${trans}`;
+    const cached = verseContextCache.get(key);
+    if (cached) {
+      byId.set(id.trim().toUpperCase(), { ...cached, original: cached.original ? [...cached.original] : [] });
+    } else {
+      neededIds.push(id);
     }
   }
 
-  const unresolvedIds = verseIds.filter((id) => !byId.has(id));
-  const resolvedVerses = await Promise.all(
-    unresolvedIds.map(async (verseId) => {
+  if (neededIds.length > 0) {
+    const refs = neededIds
+      .map((id) => parseReferenceKey(id))
+      .filter((ref): ref is { book: string; chapter: number; verse: number } => Boolean(ref));
+
+    if (refs.length > 0 && shouldUseDb()) {
       try {
-        return await resolveVerseText(verseId, translation);
+        await ensureDbReady();
+        const pool = getDbPool();
+        if (pool) {
+          const rows = await fetchVersesByRefs(pool, refs, trans);
+          for (const row of rows) {
+            const key = `${row.reference.trim().toUpperCase()}:${trans}`;
+            if (verseContextCache.size >= MAX_CACHED_VERSES) {
+              const oldestKey = verseContextCache.keys().next().value;
+              if (oldestKey !== undefined) verseContextCache.delete(oldestKey);
+            }
+            verseContextCache.set(key, row);
+            byId.set(row.reference.trim().toUpperCase(), row);
+          }
+        }
       } catch (error) {
-        console.warn('Verse hydration failed; continuing with remaining verses', { verseId, error });
-        return null;
+        console.warn('DB verse fetch failed; falling back to local/API', error);
       }
-    })
-  );
+    }
 
-  resolvedVerses.forEach((resolved) => {
-    if (resolved) byId.set(resolved.reference, resolved);
-  });
+    const unresolvedIds = neededIds.filter((id) => !byId.has(id.trim().toUpperCase()));
+    if (unresolvedIds.length > 0) {
+      const resolvedVerses = await Promise.all(
+        unresolvedIds.map(async (verseId) => {
+          try {
+            return await resolveVerseText(verseId, trans);
+          } catch (error) {
+            console.warn('Verse hydration failed; continuing with remaining verses', { verseId, error });
+            return null;
+          }
+        })
+      );
 
-  return verseIds.map((id) => byId.get(id)).filter((v): v is VerseContext => Boolean(v));
+      resolvedVerses.forEach((resolved) => {
+        if (resolved) {
+          const key = `${resolved.reference.trim().toUpperCase()}:${trans}`;
+          if (verseContextCache.size >= MAX_CACHED_VERSES) {
+            const oldestKey = verseContextCache.keys().next().value;
+            if (oldestKey !== undefined) verseContextCache.delete(oldestKey);
+          }
+          verseContextCache.set(key, resolved);
+          byId.set(resolved.reference.trim().toUpperCase(), resolved);
+        }
+      });
+    }
+  }
+
+  return verseIds
+    .map((id) => byId.get(id.trim().toUpperCase()))
+    .filter((v): v is VerseContext => Boolean(v));
 }
 
 // ---------------------------------------------------------------------------

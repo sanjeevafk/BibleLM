@@ -1,6 +1,7 @@
 import path from 'path';
 
 import { loadJsonDataset, markDatasetMissing, resolveDatasetPath } from './base';
+import { getDbPool } from '../db';
 
 export type ClauseWord = { w: string; c: string };
 export type ClauseBook = {
@@ -183,7 +184,6 @@ export async function getOpenHebrewText(
   const code = bookRaw.trim().toUpperCase().replace(/\s+/g, '');
   if (code && Number.isFinite(chapter) && Number.isFinite(verse)) {
     try {
-      const { getDbPool } = await import('../db');
       const pool = getDbPool();
       if (pool) {
         const res = await pool.query<{ layers?: unknown }>(

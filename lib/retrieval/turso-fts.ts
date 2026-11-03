@@ -2,11 +2,15 @@ import { getDbPool } from '../db';
 import type { VerseResult } from './types';
 import { BM25Engine } from './bm25';
 
+const FTS_PUNCTUATION_RE = /[^\w\s']/g;
+const FTS_WHITESPACE_RE = /\s+/;
+const FTS_QUOTES_RE = /['"]/g;
+
 export function sanitizeFts5Query(query: string): string {
   const rawTokens = query
-    .replace(/[^\w\s']/g, ' ')
-    .split(/\s+/)
-    .map((t) => t.replace(/['"]/g, '').trim())
+    .replace(FTS_PUNCTUATION_RE, ' ')
+    .split(FTS_WHITESPACE_RE)
+    .map((t) => t.replace(FTS_QUOTES_RE, '').trim())
     .filter((t) => t.length > 0);
 
   if (rawTokens.length === 0) return '';

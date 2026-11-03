@@ -96,16 +96,14 @@ export async function getStrongsEntries(
     if (pool) {
       const placeholders = normalized.map(() => '?').join(', ');
       const res = await pool.query<Record<string, unknown>>(
-        `SELECT id, lexeme, transliteration, pronunciation, short_def FROM strongs WHERE id IN (${placeholders})`,
+        `SELECT id, transliteration, short_def FROM strongs WHERE id IN (${placeholders})`,
         normalized
       );
       for (const row of res.rows) {
         const id = typeof row.id === 'string' ? row.id.toUpperCase() : '';
         if (!id) continue;
         const entry = rowToEntry({
-          lexeme: typeof row.lexeme === 'string' ? row.lexeme : undefined,
           transliteration: typeof row.transliteration === 'string' ? row.transliteration : undefined,
-          pronunciation: typeof row.pronunciation === 'string' ? row.pronunciation : undefined,
           short_definition: typeof row.short_def === 'string' ? row.short_def : undefined,
         });
         if (entry) result.set(id, entry);

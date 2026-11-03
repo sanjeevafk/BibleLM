@@ -22,6 +22,41 @@ import { ENABLE_RETRIEVAL_DEBUG } from '../../lib/feature-flags';
 const DEBUG_LLM = ENABLE_RETRIEVAL_DEBUG;
 
 // ---------------------------------------------------------------------------
+// Precompiled module-level regexes for response normalization & parsing
+// ---------------------------------------------------------------------------
+
+const KEYWORD_LINE_RE = /^(\s*[-*]\s+)(.+)$/;
+const WORD_WITH_META_RE = /^(\[?[^\(\]]+\]?)(\s*\(.*\))$/;
+const BRACKET_STRIP_RE = /^\[|\]$/g;
+const COMPACT_MATCH_RE = /^([^\s,;:]+)(.*)$/;
+const ARTIFACT_PREFIX_RE = /^[-*]\s*/;
+const ARTIFACT_BACKTICK_START_RE = /^`{1,3}/;
+const ARTIFACT_BACKTICK_END_RE = /`{1,3}$/;
+const ORIG_PIPE_RE = /^orig\s*\|/i;
+const STRONG_ID_RE = /^[HG]\d+$/i;
+const LINE_SPLIT_RE = /\r?\n/;
+const NON_WHITESPACE_START_RE = /^\S/;
+const FALLBACK_MODEL_LINE_RE = /^Using fallback model:/i;
+const ALL_QUOTES_LINE_RE = /^All quotes from/i;
+const ORIG_DETAILS_TITLE_RE = /^\*\*Original (?:key words|language details):\*\*/i;
+const LANG_LINE_RE = /^[-*]\s*(Hebrew|Greek):/i;
+const MEANING_LINE_RE = /^\s*Meaning:/i;
+const WHITESPACE_COLLAPSE_RE = /\s+/g;
+const CRLF_RE = /\r\n/g;
+const NORM_REF_1_RE = /^\s*[-*]?\s*Reference\s*:\s*(.+)$/gim;
+const NORM_REF_2_RE = /^\s*[-*]?\s*Ref(?:erence)?\s*-\s*(.+)$/gim;
+const NORM_ORIG_HEADER_RE = /^\s*([-*]\s*)?\*\*Original (?:key words|language details):?\*\*\s*$/gim;
+const EXACT_ORIG_HEADER_RE = /^\*\*Original (?:key words|language details):\*\*$/i;
+const VERSE_QUOTE_START_RE = /^[-*]\s*["\u201c]/;
+const VERSE_BOLD_START_RE = /^[-*]\s*\*\*[A-Z0-9]{2,}\s+\d+:\d+/;
+const TEXTUAL_CONCLUSION_RE = /^Textual conclusion/i;
+const LIST_ITEM_RE = /^[-*]\s+/;
+const MULTIPLE_NEWLINES_RE = /\n{3,}/g;
+const BOLD_CITATION_RE = /\*\*[A-Z0-9]{2,}\s+\d+:\d+(?:[-–]\d+)?/;
+const ORIG_DETAILS_CHECK_RE = /\*\*Original (?:key words|language details):\*\*/i;
+const CITATION_EXTRACT_RE = /(?<![1-3]\s)\b(?:[1-3][A-Z]{2}|[A-Z]{2,3})\s+\d+:\d+(?:[-–]\d+)?\b/g;
+
+// ---------------------------------------------------------------------------
 // Fallback banner
 // ---------------------------------------------------------------------------
 
@@ -72,24 +107,24 @@ export function formatDirectScriptureResponse(
 // ---------------------------------------------------------------------------
 
 function normalizeOriginalKeywordLine(line: string): string {
-  const match = line.match(/^(\s*[-*]\s+)(.+)$/);
+  const match = line.match(KEYWORD_LINE_RE);
   if (!match) return line;
 
   const prefix = match[1];
   const body = match[2].trim();
   if (!body || body.startsWith('`') || body.startsWith('```')) return line;
 
-  const wordWithMetaMatch = body.match(/^(\[?[^\(\]]+\]?)(\s*\(.*\))$/);
+  const wordWithMetaMatch = body.match(WORD_WITH_META_RE);
   if (wordWithMetaMatch) {
-    const word = wordWithMetaMatch[1].replace(/^\[|\]$/g, '').trim();
+    const word = wordWithMetaMatch[1].replace(BRACKET_STRIP_RE, '').trim();
     const rest = wordWithMetaMatch[2].trim();
     return `${prefix}\`${word}\` ${rest}`;
   }
 
-  const compactMatch = body.match(/^([^\s,;:]+)(.*)$/);
+  const compactMatch = body.match(COMPACT_MATCH_RE);
   if (!compactMatch) return line;
 
-  const word = compactMatch[1].replace(/^\[|\]$/g, '').trim();
+  const word = compactMatch[1].replace(BRACKET_STRIP_RE, '').trim();
   const rest = compactMatch[2] || '';
   return `${prefix}\`${word}\`${rest}`;
 }
@@ -97,24 +132,24 @@ function normalizeOriginalKeywordLine(line: string): string {
 function formatMorphArtifactLine(line: string): string[] | null {
   const trimmed = line.trim();
   const payload = trimmed
-    .replace(/^[-*]\s*/, '')
-    .replace(/^`{1,3}/, '')
-    .replace(/`{1,3}$/, '')
+    .replace(ARTIFACT_PREFIX_RE, '')
+    .replace(ARTIFACT_BACKTICK_START_RE, '')
+    .replace(ARTIFACT_BACKTICK_END_RE, '')
     .trim();
 
-  if (!/^orig\s*\|/i.test(payload)) return null;
+  if (!ORIG_PIPE_RE.test(payload)) return null;
 
   const parts = payload.split('|').map((part) => part.trim());
   if (parts.length < 4) return [];
 
   const [, wordCandidate, third, fourth, fifth] = parts;
-  const hasTransliteration = /^[HG]\d+$/i.test(fourth || '');
+  const hasTransliteration = STRONG_ID_RE.test(fourth || '');
   const word = wordCandidate?.trim();
   const transliteration = hasTransliteration ? third?.trim() : '';
   const strongs = hasTransliteration ? fourth?.trim() : third?.trim();
   const meaning = hasTransliteration ? fifth?.trim() : fourth?.trim();
 
-  if (!word || !strongs || !meaning || !/^[HG]\d+$/i.test(strongs)) return [];
+  if (!word || !strongs || !meaning || !STRONG_ID_RE.test(strongs)) return [];
 
   const language = strongs.toUpperCase().startsWith('H') ? 'Hebrew' : 'Greek';
   const label = transliteration
@@ -129,7 +164,7 @@ function formatMorphArtifactLine(line: string): string[] | null {
 // ---------------------------------------------------------------------------
 
 function extractResponseSections(content: string): { preamble: string; postamble: string } {
-  const lines = content.split(/\r?\n/);
+  const lines = content.split(LINE_SPLIT_RE);
   const preambleLines: string[] = [];
   const postambleLines: string[] = [];
   let i = 0;
@@ -168,7 +203,7 @@ function extractResponseSections(content: string): { preamble: string; postamble
       const next = lines[i];
       if (isVerseStartLine(next)) break;
       if (!next.trim()) { i += 1; continue; }
-      if (/^\S/.test(next) && !next.startsWith('- ') && !next.startsWith('* ')) {
+      if (NON_WHITESPACE_START_RE.test(next) && !next.startsWith('- ') && !next.startsWith('* ')) {
         postambleLines.push(...lines.slice(i));
         i = lines.length;
         break;
@@ -186,19 +221,19 @@ function extractResponseSections(content: string): { preamble: string; postamble
 function extractAnalysisSummary(content: string): string | undefined {
   const { preamble, postamble } = extractResponseSections(content);
   const summary = [preamble, postamble]
-    .flatMap((section) => section.split(/\r?\n/))
+    .flatMap((section) => section.split(LINE_SPLIT_RE))
     .map((line) => line.trim())
     .filter((line) => {
       if (!line) return false;
-      if (/^Using fallback model:/i.test(line)) return false;
-      if (/^All quotes from /i.test(line)) return false;
-      if (/^\*\*Original (?:key words|language details):\*\*/i.test(line)) return false;
-      if (/^[-*]\s*(Hebrew|Greek):/i.test(line)) return false;
-      if (/^\s*Meaning:/i.test(line)) return false;
+      if (FALLBACK_MODEL_LINE_RE.test(line)) return false;
+      if (ALL_QUOTES_LINE_RE.test(line)) return false;
+      if (ORIG_DETAILS_TITLE_RE.test(line)) return false;
+      if (LANG_LINE_RE.test(line)) return false;
+      if (MEANING_LINE_RE.test(line)) return false;
       return true;
     })
     .join(' ')
-    .replace(/\s+/g, ' ')
+    .replace(WHITESPACE_COLLAPSE_RE, ' ')
     .trim();
 
   return summary || undefined;
@@ -231,12 +266,12 @@ export function buildStructuredResponsePayload(
 export function normalizeResponseContent(content: string, verses: VerseContext[]): string {
   if (!content || !content.trim()) return content;
 
-  let normalized = content.replace(/\r\n/g, '\n').trim();
+  let normalized = content.replace(CRLF_RE, '\n').trim();
 
   normalized = normalized
-    .replace(/^\s*[-*]?\s*Reference\s*:\s*(.+)$/gim, (_match, ref) => `- **${String(ref).trim()}**`)
-    .replace(/^\s*[-*]?\s*Ref(?:erence)?\s*-\s*(.+)$/gim, (_match, ref) => `- **${String(ref).trim()}**`)
-    .replace(/^\s*([-*]\s*)?\*\*Original (?:key words|language details):?\*\*\s*$/gim, '**Original language details:**');
+    .replace(NORM_REF_1_RE, (_match, ref) => `- **${String(ref).trim()}**`)
+    .replace(NORM_REF_2_RE, (_match, ref) => `- **${String(ref).trim()}**`)
+    .replace(NORM_ORIG_HEADER_RE, '**Original language details:**');
 
   const lines = normalized.split('\n');
   const output: string[] = [];
@@ -250,21 +285,21 @@ export function normalizeResponseContent(content: string, verses: VerseContext[]
       continue;
     }
 
-    if (/^\*\*Original (?:key words|language details):\*\*$/i.test(trimmed)) {
+    if (EXACT_ORIG_HEADER_RE.test(trimmed)) {
       inOriginalBlock = true;
       output.push('**Original language details:**');
       continue;
     }
 
     const startsNewVerse =
-      /^[-*]\s*["\u201c]/.test(trimmed) ||
-      /^[-*]\s*\*\*[A-Z0-9]{2,}\s+\d+:\d+/.test(trimmed) ||
-      /^Textual conclusion/i.test(trimmed) ||
-      /^All quotes from/i.test(trimmed);
+      VERSE_QUOTE_START_RE.test(trimmed) ||
+      VERSE_BOLD_START_RE.test(trimmed) ||
+      TEXTUAL_CONCLUSION_RE.test(trimmed) ||
+      ALL_QUOTES_LINE_RE.test(trimmed);
 
     if (inOriginalBlock && startsNewVerse) inOriginalBlock = false;
 
-    if (inOriginalBlock && /^[-*]\s+/.test(trimmed)) {
+    if (inOriginalBlock && LIST_ITEM_RE.test(trimmed)) {
       output.push(normalizeOriginalKeywordLine(line));
       continue;
     }
@@ -272,14 +307,14 @@ export function normalizeResponseContent(content: string, verses: VerseContext[]
     output.push(line);
   }
 
-  normalized = output.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  normalized = output.join('\n').replace(MULTIPLE_NEWLINES_RE, '\n\n').trim();
 
-  if (!/\*\*[A-Z0-9]{2,}\s+\d+:\d+(?:[-–]\d+)?/.test(normalized) && verses.length > 0) {
+  if (!BOLD_CITATION_RE.test(normalized) && verses.length > 0) {
     const refs = verses.map((verse) => `- **${verse.reference} (${verse.translation})**`).join('\n');
     normalized = `${normalized}\n\n${refs}`.trim();
   }
 
-  if (!/\*\*Original (?:key words|language details):\*\*/i.test(normalized)) {
+  if (!ORIG_DETAILS_CHECK_RE.test(normalized)) {
     const originalSections = verses
       .map((verse) => ({
         verse,
@@ -327,7 +362,7 @@ export function logContextUtilizationDiagnostics(
   }
 
   const citedWhitelist = new Set(
-    (content.match(/(?<![1-3]\s)\b(?:[1-3][A-Z]{2}|[A-Z]{2,3})\s+\d+:\d+(?:[-–]\d+)?\b/g) || [])
+    (content.match(CITATION_EXTRACT_RE) || [])
       .map((c) => expandCitationReference(c.trim()).toLowerCase())
       .filter((c) => retrievedWhitelist.has(c))
   );

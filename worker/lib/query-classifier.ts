@@ -8,6 +8,16 @@ export interface ClassificationResult {
   searchQuery: string;
 }
 
+const STRIP_PROMPT_TAGS_RE = /<\/?\s*(user_query|conversation_history)\s*>/gi;
+const JSON_CODE_BLOCK_PREFIX_RE = /^```json\s*/;
+const CODE_BLOCK_SUFFIX_RE = /```$/;
+const JSON_CATEGORY_RE = /"category"\s*:\s*"([^"]+)"/i;
+const JSON_SEARCH_QUERY_RE = /"searchQuery"\s*:\s*"([^"]+)"/i;
+
+function stripPromptTags(text: string): string {
+  return text.replace(STRIP_PROMPT_TAGS_RE, '');
+}
+
 export async function classifyAndRewriteQuery(
   query: string,
   history: Array<{ role: 'system' | 'assistant' | 'user'; content: string }>,
@@ -19,10 +29,6 @@ export async function classifyAndRewriteQuery(
   }
 
   const groq = createGroq({ apiKey: groqApiKey });
-
-  const stripPromptTags = (text: string): string => {
-    return text.replace(/<\/?\s*(user_query|conversation_history)\s*>/gi, '');
-  };
 
   const historyText = history
     .filter((m) => m.role !== 'system')
@@ -64,7 +70,7 @@ Respond in this exact JSON format:
 
     let textToParse = text.trim();
     if (textToParse.startsWith('```')) {
-      textToParse = textToParse.replace(/^```json\s*/, '').replace(/```$/, '').trim();
+      textToParse = textToParse.replace(JSON_CODE_BLOCK_PREFIX_RE, '').replace(CODE_BLOCK_SUFFIX_RE, '').trim();
     }
     const parsed = JSON.parse(textToParse) as ClassificationResult;
     if (parsed && typeof parsed.category === 'string') {
@@ -76,8 +82,8 @@ Respond in this exact JSON format:
   } catch (err) {
     console.warn('[classifier] Query classification failed, falling back to default:', err);
     try {
-      const categoryMatch = text.match(/"category"\s*:\s*"([^"]+)"/i);
-      const queryMatch = text.match(/"searchQuery"\s*:\s*"([^"]+)"/i);
+      const categoryMatch = text.match(JSON_CATEGORY_RE);
+      const queryMatch = text.match(JSON_SEARCH_QUERY_RE);
       if (categoryMatch) {
         return {
           category: categoryMatch[1].toUpperCase() as ChatCategory,

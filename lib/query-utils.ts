@@ -154,6 +154,17 @@ const FILLER_PREFIXES = [
   'show me',
 ];
 
+const FILLER_PREFIX_PATTERNS = FILLER_PREFIXES.map(
+  (prefix) => new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b[\\s,:-]*`, 'i')
+);
+
+const NORM_NUMBERED_BOOK_RE = /\b([1-3])\s*([A-Za-z]+)/g;
+const NORM_BOOK_CV_RE = /\b([A-Za-z]+)\s*(\d+):(\d+)\b/g;
+const NORM_BOOK_C_RE = /\b([A-Za-z]+)\s*(\d+)\b/g;
+const WHITESPACE_COLLAPSE_RE = /\s+/g;
+const QUOTED_PHRASE_RE = /"([^"]+)"/g;
+const DOUBLE_QUOTE_RE = /"/g;
+
 const BOOK_NORMALIZATION_RULES: Array<{ pattern: RegExp; replacement: string }> = [
   { pattern: /\bjn\b/gi, replacement: 'John' },
   { pattern: /\bjhn\b/gi, replacement: 'John' },
@@ -207,17 +218,16 @@ function normalizeReferenceSpacing(query: string): string {
   }
 
   return normalized
-    .replace(/\b([1-3])\s*([A-Za-z]+)/g, '$1 $2')
-    .replace(/\b([A-Za-z]+)\s*(\d+):(\d+)\b/g, '$1 $2:$3')
-    .replace(/\b([A-Za-z]+)\s*(\d+)\b/g, '$1 $2')
-    .replace(/\s+/g, ' ')
+    .replace(NORM_NUMBERED_BOOK_RE, '$1 $2')
+    .replace(NORM_BOOK_CV_RE, '$1 $2:$3')
+    .replace(NORM_BOOK_C_RE, '$1 $2')
+    .replace(WHITESPACE_COLLAPSE_RE, ' ')
     .trim();
 }
 
 function stripFillerPrefix(query: string): string {
   const normalized = query.trim();
-  for (const prefix of FILLER_PREFIXES) {
-    const pattern = new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b[\\s,:-]*`, 'i');
+  for (const pattern of FILLER_PREFIX_PATTERNS) {
     if (pattern.test(normalized)) {
       return normalized.replace(pattern, '').trim();
     }
@@ -226,9 +236,9 @@ function stripFillerPrefix(query: string): string {
 }
 
 function extractQuotedPhrases(query: string): string[] {
-  const matches = query.match(/"([^"]+)"/g) ?? [];
+  const matches = query.match(QUOTED_PHRASE_RE) ?? [];
   return matches
-    .map((match) => match.replace(/"/g, '').trim().toLowerCase())
+    .map((match) => match.replace(DOUBLE_QUOTE_RE, '').trim().toLowerCase())
     .filter(Boolean);
 }
 

@@ -106,10 +106,10 @@ function getWorkerCache(): Cache | null {
   return cacheStorage.default ?? null;
 }
 
+const CACHE_URL_PREFIX = `${CACHE_KEY_ORIGIN}/__worker-cache?key=`;
+
 function createSyntheticCacheKey(key: string): Request {
-  const url = new URL('/__worker-cache', CACHE_KEY_ORIGIN);
-  url.searchParams.set('key', key);
-  return new Request(url.toString());
+  return new Request(CACHE_URL_PREFIX + encodeURIComponent(key));
 }
 
 async function readCacheValue<T>(key: string, label: string): Promise<T | null> {

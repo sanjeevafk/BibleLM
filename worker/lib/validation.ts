@@ -86,20 +86,13 @@ export function parseChatRequest(
 
   const { messages, translation } = body as Record<string, unknown>;
 
-  // Derive the base URL for query-string translation parsing.
-  const baseUrl =
-    req.headers.get('origin') ||
-    (() => {
-      const host = req.headers.get('x-forwarded-host') || req.headers.get('host');
-      if (host) {
-        const proto = req.headers.get('x-forwarded-proto') || 'http';
-        return `${proto}://${host}`;
-      }
-      return 'http://localhost';
-    })();
-
-  const url = new URL(req.url, baseUrl);
-  const queryTranslation = url.searchParams.get('translation') || url.searchParams.get('trans');
+  // Fast query-string translation parsing without full URL/origin derivation.
+  let queryTranslation: string | null = null;
+  const queryIdx = req.url.indexOf('?');
+  if (queryIdx !== -1) {
+    const searchParams = new URLSearchParams(req.url.slice(queryIdx + 1));
+    queryTranslation = searchParams.get('translation') || searchParams.get('trans');
+  }
   const headerTranslation = req.headers.get('x-translation') || req.headers.get('x-bible-translation');
 
   if (!Array.isArray(messages)) {

@@ -6,7 +6,7 @@
 
 import { getCachedRetrievalContext, setCachedRetrievalContext } from '../cache';
 import { classifyAndExpand, decomposeQuery } from '../query-utils';
-import { getCrossReferences } from '../datasets/tsk';
+import { getCrossReferences, getCrossReferencesBatch } from '../datasets/tsk';
 import {
   ENABLE_DETERMINISTIC_RERANKER,
   ENABLE_GRAPH_RAG,
@@ -265,13 +265,13 @@ export async function applyDeterministicReranker(
   const primaryRefSet = new Set(primaryRefs);
   const crossReferenceSet = new Set<string>();
 
-  const [metadataConfidence, verseTopicDataset, crossReferences] = await Promise.all([
+  const [metadataConfidence, verseTopicDataset, crossReferenceMap] = await Promise.all([
     getVerseMetadataConfidenceMap(),
     matchedTopics && matchedTopics.size > 0 ? getVerseTopicDataset() : Promise.resolve(null),
-    Promise.all(primaryRefs.map((reference) => getCrossReferences(reference))),
+    getCrossReferencesBatch(primaryRefs),
   ]);
 
-  for (const refs of crossReferences) {
+  for (const refs of crossReferenceMap.values()) {
     for (const ref of refs) {
       const normalized = ref.reference.trim().toUpperCase();
       if (!normalized || primaryRefSet.has(normalized)) continue;
@@ -351,11 +351,9 @@ async function getTskCrossReferences(
   );
   const targetVotes = new Map<string, number>();
 
-  const crossReferenceSets = await Promise.all(
-    primaryVerses.map((verse) => getCrossReferences(verse.reference))
-  );
+  const crossReferenceMap = await getCrossReferencesBatch(Array.from(primaryRefs));
 
-  for (const refs of crossReferenceSets) {
+  for (const refs of crossReferenceMap.values()) {
     for (const ref of refs) {
       const votes = ref.votes ?? 0;
       const normalizedRef = ref.reference.trim().toUpperCase();

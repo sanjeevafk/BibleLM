@@ -47,7 +47,7 @@ function propagateEnvironment(env: WorkerEnv): void {
   }
 }
 
-async function fetchFromAssets(request: Request, env: WorkerEnv): Promise<Response> {
+async function fetchFromAssets(request: Request, env: WorkerEnv, requestUrl: URL): Promise<Response> {
   if (!env.ASSETS) {
     return new Response('Not Found', { status: 404 });
   }
@@ -57,8 +57,7 @@ async function fetchFromAssets(request: Request, env: WorkerEnv): Promise<Respon
     return response;
   }
 
-  const indexUrl = new URL(request.url);
-  indexUrl.pathname = '/index.html';
+  const indexUrl = new URL('/index.html', requestUrl);
   return env.ASSETS.fetch(new Request(indexUrl.toString(), request));
 }
 
@@ -71,7 +70,8 @@ export default {
         return createPreflightResponse(request);
       }
 
-      const { pathname } = new URL(request.url);
+      const requestUrl = new URL(request.url);
+      const { pathname } = requestUrl;
       let response: Response;
 
       if (pathname === '/api/health' && (request.method === 'GET' || request.method === 'HEAD')) {
@@ -88,7 +88,7 @@ export default {
       } else if (pathname.startsWith('/api/')) {
         response = Response.json({ error: 'Not Found' }, { status: 404 });
       } else {
-        response = await fetchFromAssets(request, env);
+        response = await fetchFromAssets(request, env, requestUrl);
       }
 
       return addCorsHeaders(request, response);
