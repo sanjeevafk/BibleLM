@@ -64,32 +64,47 @@ async function fetchFromAssets(request: Request, env: WorkerEnv): Promise<Respon
 
 export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
-    propagateEnvironment(env);
+    try {
+      propagateEnvironment(env);
 
-    if (request.method === 'OPTIONS') {
-      return createPreflightResponse(request);
+      if (request.method === 'OPTIONS') {
+        return createPreflightResponse(request);
+      }
+
+      const { pathname } = new URL(request.url);
+      let response: Response;
+
+      if (pathname === '/api/health' && (request.method === 'GET' || request.method === 'HEAD')) {
+        response = await handleHealth();
+      } else if (pathname === '/api/chat' && request.method === 'POST') {
+        response = await handleChat(request, env);
+      } else if (pathname === '/api/evaluate' && request.method === 'POST') {
+        response = await handleEvaluate(request, env);
+      } else if (
+        pathname === '/api/keep-alive' &&
+        (request.method === 'GET' || request.method === 'HEAD')
+      ) {
+        response = await handleKeepAlive(request, env);
+      } else if (pathname.startsWith('/api/')) {
+        response = Response.json({ error: 'Not Found' }, { status: 404 });
+      } else {
+        response = await fetchFromAssets(request, env);
+      }
+
+      return addCorsHeaders(request, response);
+    } catch (error) {
+      console.error('[worker-fatal]', error);
+      const errorResponse = Response.json(
+        {
+          error: 'An unexpected edge worker error occurred.',
+          message: error instanceof Error ? error.message : String(error),
+        },
+        {
+          status: 500,
+          headers: { 'Cache-Control': 'no-store' },
+        }
+      );
+      return addCorsHeaders(request, errorResponse);
     }
-
-    const { pathname } = new URL(request.url);
-    let response: Response;
-
-    if (pathname === '/api/health' && (request.method === 'GET' || request.method === 'HEAD')) {
-      response = await handleHealth();
-    } else if (pathname === '/api/chat' && request.method === 'POST') {
-      response = await handleChat(request, env);
-    } else if (pathname === '/api/evaluate' && request.method === 'POST') {
-      response = await handleEvaluate(request, env);
-    } else if (
-      pathname === '/api/keep-alive' &&
-      (request.method === 'GET' || request.method === 'HEAD')
-    ) {
-      response = await handleKeepAlive(request, env);
-    } else if (pathname.startsWith('/api/')) {
-      response = Response.json({ error: 'Not Found' }, { status: 404 });
-    } else {
-      response = await fetchFromAssets(request, env);
-    }
-
-    return addCorsHeaders(request, response);
   },
 };

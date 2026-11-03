@@ -260,49 +260,25 @@ async function executeUncachedPipeline(options: {
       },
     }, { aiBinding: options.aiBinding });
   } else {
-    // Turn 2+ speculative parallel execution:
-    // Launch raw query retrieval and history classification concurrently.
-    const speculativeRetrievalPromise = retrieveContextForQuery(
-      options.query,
-      options.requestedTranslation,
-      undefined,
-      {
-        requestId: options.requestId,
-        onMetric: (metric, durationMs) => {
-          pipelineMetrics[metric] = roundLatencyMs((pipelineMetrics[metric] || 0) + durationMs);
-        },
-      },
-      { aiBinding: options.aiBinding }
-    ).catch((err) => {
-      console.warn('[speculative-retrieval] Raw query retrieval failed:', err);
-      return [] as VerseContext[];
-    });
-
-    const classificationPromise = classifyAndRewriteQuery(options.query, options.modelHistory).catch(
+    // Turn 2+ sequential execution:
+    // Resolve pronoun/entity references and classify intent before retrieval.
+    // Prevents duplicate retrieval passes, CPU exhaustion, and isolate OOM (503s).
+    const classification = await classifyAndRewriteQuery(options.query, options.modelHistory).catch(
       (err) => {
         console.warn('Failed to classify query, falling back to original query.', err);
         return { category: 'BIBLICAL' as const, searchQuery: options.query };
       }
     );
 
-    const [speculativeVerses, classification] = await Promise.all([
-      speculativeRetrievalPromise,
-      classificationPromise,
-    ]);
-
     if (classification.category === 'CONVERSATIONAL' || classification.category === 'OFF_TOPIC') {
       debugLog('Skipping retrieval for category:', classification.category);
       verses = [];
       allowGeneralKnowledge = true;
-    } else if (
-      classification.category === 'BIBLICAL' &&
-      classification.searchQuery &&
-      classification.searchQuery.trim().toLowerCase() !== options.query.trim().toLowerCase()
-    ) {
-      // Query required contextual rewrite: fetch using rewritten search terms
-      debugLog('Query rewritten for retrieval. Rewritten query:', classification.searchQuery);
+    } else {
+      const targetQuery = classification.searchQuery?.trim() || options.query;
+      debugLog('Executing targeted retrieval for query:', targetQuery);
       verses = await retrieveContextForQuery(
-        classification.searchQuery,
+        targetQuery,
         options.requestedTranslation,
         undefined,
         {
@@ -313,9 +289,6 @@ async function executeUncachedPipeline(options: {
         },
         { aiBinding: options.aiBinding }
       );
-    } else {
-      // Query did not need rewrite: use speculative parallel result immediately (0 ms added latency!)
-      verses = speculativeVerses;
     }
   }
 
