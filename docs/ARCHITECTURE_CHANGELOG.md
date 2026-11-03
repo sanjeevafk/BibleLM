@@ -238,4 +238,31 @@ Chronological log of major technical milestones, retrieval optimizations, and ar
 
 * **Key Artifacts:** [`lib/cache.ts`](file:///home/sanjeev/projects/systems/bibleLM/lib/cache.ts), [`lib/retrieval/turso-fts.ts`](file:///home/sanjeev/projects/systems/bibleLM/lib/retrieval/turso-fts.ts), [`lib/retrieval/pipeline.ts`](file:///home/sanjeev/projects/systems/bibleLM/lib/retrieval/pipeline.ts), [`lib/datasets/strongs.ts`](file:///home/sanjeev/projects/systems/bibleLM/lib/datasets/strongs.ts), [`lib/datasets/tsk.ts`](file:///home/sanjeev/projects/systems/bibleLM/lib/datasets/tsk.ts), [`lib/datasets/morphhb.ts`](file:///home/sanjeev/projects/systems/bibleLM/lib/datasets/morphhb.ts), [`lib/retrieval/semantic-gate.ts`](file:///home/sanjeev/projects/systems/bibleLM/lib/retrieval/semantic-gate.ts), [`worker/routes/chat.ts`](file:///home/sanjeev/projects/systems/bibleLM/worker/routes/chat.ts), [`worker/lib/query-classifier.ts`](file:///home/sanjeev/projects/systems/bibleLM/worker/lib/query-classifier.ts), [`worker/lib/response-normalizer.ts`](file:///home/sanjeev/projects/systems/bibleLM/worker/lib/response-normalizer.ts), [`lib/db.ts`](file:///home/sanjeev/projects/systems/bibleLM/lib/db.ts).
 
+---
+
+## 13. Edge HTTP Method Negotiation & Multi-Genre Production Latency Benchmark
+* **Category:** Edge API Contract, Developer Experience & Verification Benchmark
+* **Date / Commits:** November 2026
+* **Description:** Hardens edge HTTP method handling and validates production performance across an expanded suite of biblical genres and query archetypes.
+  - **1. Explicit HTTP Method Validation (405 Method Not Allowed):**
+    Updated [`worker/index.ts`](file:///home/sanjeev/projects/systems/bibleLM/worker/index.ts) so non-POST requests to `/api/chat` and `/api/evaluate` (such as direct browser navigation via `GET`) return an explicit `405 Method Not Allowed` with an `Allow: POST, OPTIONS` header and directional payload (`"POST is required for /api/chat. Visit https://biblelm.worksforme.tech to use the chat interface."`), replacing ambiguous 404 Not Found errors.
+  - **2. Automated Edge Routing Unit Tests:**
+    Added [`tests/unit/worker-routing.test.ts`](file:///home/sanjeev/projects/systems/bibleLM/tests/unit/worker-routing.test.ts) covering method validation, OPTIONS CORS preflight (204 No Content), and unknown path fallbacks.
+  - **3. Expanded Multi-Genre Production Benchmark:**
+    Conducted multi-turn cold vs. warm verification against the live production deployment (`https://biblelm.worksforme.tech/api/chat`) across 10 diverse categories:
+
+    | Query | Category | Cold TTFB / Total | Warm TTFB / Total | Speedup Factor |
+    | :--- | :--- | :---: | :---: | :---: |
+    | **"John 3:16"** | Direct Scripture Reference | 648ms / 828ms | **224ms / 301ms** | **2.7x faster** |
+    | **"Covenant with Abraham in Genesis 12"** | Biblical Theology | 1,296ms / 1,298ms | **424ms / 494ms** | **2.6x faster** |
+    | **"Resurrection of the dead in 1 Corinthians 15"** | Pauline Epistles | 2,499ms / 2,533ms | **936ms / 992ms** | **2.5x faster** |
+    | **"Meaning of logos in John 1"** | Linguistic / Greek Study | 740ms / 1,195ms | **320ms / 342ms** | **3.5x faster** |
+    | **"Who was King David?"** | Biblical Biography | 3,708ms / 3,917ms | **730ms / 1,184ms** | **3.3x faster** |
+    | **"Proverbs on wisdom and folly"** | Wisdom Literature | 4,338ms / 4,545ms | **793ms / 1,514ms** | **3.0x faster** |
+    | **"Parable of the Prodigal Son in Luke 15"** | Narrative Pericope | 5,254ms / 5,835ms | **1,207ms / 2,091ms** | **2.8x faster** |
+    | **"The Lord's Prayer in Matthew 6"** | Core Liturgy | 3,666ms / 4,071ms | **680ms / 1,120ms** | **3.6x faster** |
+
+* **Key Artifacts:** [`worker/index.ts`](file:///home/sanjeev/projects/systems/bibleLM/worker/index.ts), [`tests/unit/worker-routing.test.ts`](file:///home/sanjeev/projects/systems/bibleLM/tests/unit/worker-routing.test.ts), [`docs/ARCHITECTURE_CHANGELOG.md`](file:///home/sanjeev/projects/systems/bibleLM/docs/ARCHITECTURE_CHANGELOG.md).
+
+
 

@@ -77,12 +77,39 @@ export default {
 
       if (pathname === '/api/health' && (request.method === 'GET' || request.method === 'HEAD')) {
         response = await handleHealth();
-      } else if (pathname === '/api/chat' && request.method === 'POST') {
-        // Speculative pre-warm: overlaps Turso connection/TLS handshake with body parsing
-        ensureDbReady().catch(() => {});
-        response = await handleChat(request, env);
-      } else if (pathname === '/api/evaluate' && request.method === 'POST') {
-        response = await handleEvaluate(request, env);
+      } else if (pathname === '/api/chat') {
+        if (request.method === 'POST') {
+          // Speculative pre-warm: overlaps Turso connection/TLS handshake with body parsing
+          ensureDbReady().catch(() => {});
+          response = await handleChat(request, env);
+        } else {
+          response = Response.json(
+            {
+              error: 'Method Not Allowed',
+              message:
+                'POST is required for /api/chat. Visit https://biblelm.worksforme.tech to use the chat interface.',
+            },
+            {
+              status: 405,
+              headers: { Allow: 'POST, OPTIONS' },
+            }
+          );
+        }
+      } else if (pathname === '/api/evaluate') {
+        if (request.method === 'POST') {
+          response = await handleEvaluate(request, env);
+        } else {
+          response = Response.json(
+            {
+              error: 'Method Not Allowed',
+              message: 'POST is required for /api/evaluate.',
+            },
+            {
+              status: 405,
+              headers: { Allow: 'POST, OPTIONS' },
+            }
+          );
+        }
       } else if (
         pathname === '/api/keep-alive' &&
         (request.method === 'GET' || request.method === 'HEAD')
