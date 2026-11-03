@@ -59,15 +59,33 @@ async function getStrongsRowFromTurso(
   }
 }
 
+const STRONGS_MAX_CACHE = 500;
+const strongsMemoryCache = new Map<string, StrongsEntry>();
+
+export function clearStrongsMemoryCache(): void {
+  strongsMemoryCache.clear();
+}
+
 export async function getStrongsEntry(strongsId: string): Promise<StrongsEntry | null> {
   const normalizedId = normalizeId(strongsId);
   if (!normalizedId) {
     return null;
   }
 
+  const cached = strongsMemoryCache.get(normalizedId);
+  if (cached) return cached;
+
   const tursoRow = await getStrongsRowFromTurso(normalizedId);
   if (tursoRow) {
-    return rowToEntry(tursoRow);
+    const entry = rowToEntry(tursoRow);
+    if (entry) {
+      if (strongsMemoryCache.size >= STRONGS_MAX_CACHE) {
+        const oldest = strongsMemoryCache.keys().next().value;
+        if (oldest !== undefined) strongsMemoryCache.delete(oldest);
+      }
+      strongsMemoryCache.set(normalizedId, entry);
+    }
+    return entry;
   }
 
   const dict = await loadStrongsDictionary();
@@ -75,7 +93,15 @@ export async function getStrongsEntry(strongsId: string): Promise<StrongsEntry |
     return null;
   }
 
-  return dict[normalizedId] || null;
+  const local = dict[normalizedId] || null;
+  if (local) {
+    if (strongsMemoryCache.size >= STRONGS_MAX_CACHE) {
+      const oldest = strongsMemoryCache.keys().next().value;
+      if (oldest !== undefined) strongsMemoryCache.delete(oldest);
+    }
+    strongsMemoryCache.set(normalizedId, local);
+  }
+  return local;
 }
 
 /**
@@ -91,13 +117,27 @@ export async function getStrongsEntries(
   );
   if (normalized.length === 0) return result;
 
+  const neededIds: string[] = [];
+  for (const id of normalized) {
+    const cached = strongsMemoryCache.get(id);
+    if (cached) {
+      result.set(id, cached);
+    } else {
+      neededIds.push(id);
+    }
+  }
+
+  if (neededIds.length === 0) {
+    return result;
+  }
+
   try {
     const pool = getDbPool();
     if (pool) {
-      const placeholders = normalized.map(() => '?').join(', ');
+      const placeholders = neededIds.map(() => '?').join(', ');
       const res = await pool.query<Record<string, unknown>>(
         `SELECT id, transliteration, short_def FROM strongs WHERE id IN (${placeholders})`,
-        normalized
+        neededIds
       );
       for (const row of res.rows) {
         const id = typeof row.id === 'string' ? row.id.toUpperCase() : '';
@@ -106,7 +146,14 @@ export async function getStrongsEntries(
           transliteration: typeof row.transliteration === 'string' ? row.transliteration : undefined,
           short_definition: typeof row.short_def === 'string' ? row.short_def : undefined,
         });
-        if (entry) result.set(id, entry);
+        if (entry) {
+          result.set(id, entry);
+          if (strongsMemoryCache.size >= STRONGS_MAX_CACHE) {
+            const oldest = strongsMemoryCache.keys().next().value;
+            if (oldest !== undefined) strongsMemoryCache.delete(oldest);
+          }
+          strongsMemoryCache.set(id, entry);
+        }
       }
       if (result.size === normalized.length) return result;
     }
@@ -119,7 +166,14 @@ export async function getStrongsEntries(
     const dict = await loadStrongsDictionary().catch(() => null);
     for (const id of missing) {
       const entry = dict?.[id];
-      if (entry) result.set(id, entry);
+      if (entry) {
+        result.set(id, entry);
+        if (strongsMemoryCache.size >= STRONGS_MAX_CACHE) {
+          const oldest = strongsMemoryCache.keys().next().value;
+          if (oldest !== undefined) strongsMemoryCache.delete(oldest);
+        }
+        strongsMemoryCache.set(id, entry);
+      }
     }
   }
   return result;

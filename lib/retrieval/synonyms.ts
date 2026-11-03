@@ -21,6 +21,8 @@ export const THEOLOGICAL_SYNONYMS: Record<string, string[]> = {
   "end times": ["last days", "eschaton", "revelation", "day of the lord"],
 };
 
+const WHITESPACE_SPLIT_RE = /\s+/;
+
 /**
  * Expands a query string by injecting synonyms for recognized theological terms.
  * Example: "messiah promise" -> "messiah christ anointed shiloh son of david promise"
@@ -29,7 +31,7 @@ export function expandTheologicalQuery(
   query: string,
   options?: { negationHints?: NegationHint[]; maxSynonymsPerTerm?: number }
 ): string {
-  const words = query.toLowerCase().split(/\s+/);
+  const words = query.toLowerCase().split(WHITESPACE_SPLIT_RE);
   const expanded: string[] = [];
   const hasNegationHints = (options?.negationHints?.length ?? 0) > 0;
   const maxSynonymsPerTerm = options?.maxSynonymsPerTerm;

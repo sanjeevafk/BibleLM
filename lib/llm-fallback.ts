@@ -20,6 +20,17 @@ const GROQ_SECONDARY_MODEL = process.env.GROQ_SECONDARY_MODEL || 'openai/gpt-oss
 const DEFAULT_MAX_TOKENS = 1200;
 const DEFAULT_TEMPERATURE = 0.1;
 
+let cachedGroqClient: ReturnType<typeof createGroq> | null = null;
+let cachedGroqApiKey: string | null = null;
+
+function getGroqClient(apiKey: string): ReturnType<typeof createGroq> {
+  if (!cachedGroqClient || cachedGroqApiKey !== apiKey) {
+    cachedGroqClient = createGroq({ apiKey });
+    cachedGroqApiKey = apiKey;
+  }
+  return cachedGroqClient;
+}
+
 function roundDurationMs(durationMs: number): number {
   return Number(durationMs.toFixed(2));
 }
@@ -190,7 +201,7 @@ export async function generateWithFallback(
     const groqApiKey = options.apiKey || process.env.GROQ_API_KEY;
 
     if (groqApiKey) {
-      const groq = createGroq({ apiKey: groqApiKey });
+      const groq = getGroqClient(groqApiKey);
       const groqModels = [GROQ_PRIMARY_MODEL, GROQ_SECONDARY_MODEL];
 
       for (const modelName of groqModels) {

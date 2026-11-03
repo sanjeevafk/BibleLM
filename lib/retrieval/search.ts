@@ -259,6 +259,8 @@ export function clampTopK(topK?: number): number {
   );
 }
 
+const WHITESPACE_SPLIT_RE = /\s+/;
+
 // ---------------------------------------------------------------------------
 // Hybrid search combines BM25 with optional Turso vector candidates.
 // ---------------------------------------------------------------------------
@@ -282,7 +284,7 @@ export async function hybridSearch(
     negationHints: options?.negationHints,
     maxSynonymsPerTerm: options?.topicalExpansionMode ? 2 : undefined,
   });
-  const queryWordCount = query.trim().split(/\s+/).filter(Boolean).length;
+  const queryWordCount = query.trim().split(WHITESPACE_SPLIT_RE).filter(Boolean).length;
   const WORD_COUNT_GATE = 4;
   const semanticEligible =
     ENABLE_SEMANTIC_RERANKER &&

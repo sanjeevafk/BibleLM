@@ -146,12 +146,14 @@ function setLatencyMetric(metrics: LatencyMetrics, metric: LatencyMetricName, du
 // In-flight request deduplication
 // ---------------------------------------------------------------------------
 
+const NORMALIZE_QUERY_WHITESPACE_RE = /\s+/g;
+
 const inflightRequests = new Map<string, Promise<PipelineExecutionResult>>();
 const MAX_INFLIGHT_REQUESTS = 200;
 const INFLIGHT_TTL_MS = 30_000;
 
 function normalizeInflightQuery(query: string): string {
-  return query.trim().replace(/\s+/g, ' ').toLowerCase();
+  return query.trim().replace(NORMALIZE_QUERY_WHITESPACE_RE, ' ').toLowerCase();
 }
 
 function buildInflightRequestKey(query: string, translation: string, model: string): string {
@@ -196,29 +198,45 @@ async function findPreferredCachedResponse(
   historyHash?: string,
   isDirectRef = false
 ): Promise<CacheLookupResult | null> {
-  const cacheCandidates = getCacheModelCandidates(isDirectRef).map((modelKey) => ({
-    modelKey,
-    cacheKey: buildCacheKey({ query, translation, model: modelKey, historyHash }),
-  }));
+  const modelCandidates = getCacheModelCandidates(isDirectRef);
+  if (modelCandidates.length === 0) return null;
 
   try {
-    const results = await Promise.all(
-      cacheCandidates.map(async ({ modelKey, cacheKey }) => {
-        let response = null;
-        try {
-          response = await getCachedResponse({ query, translation, model: modelKey, historyHash });
-        } catch {
-          response = null;
-        }
-        return {
-          modelKey,
-          cacheKey,
-          response,
-        };
-      })
-    );
+    // Fast-path #1: Check primary candidate first (or scripture-engine:instant for direct refs).
+    // Bypasses launching 3 concurrent edge cache checks and JSON parses on >95% of queries.
+    const primaryModelKey = modelCandidates[0];
+    const primaryCacheKey = buildCacheKey({ query, translation, model: primaryModelKey, historyHash });
+    const primaryResponse = await getCachedResponse({ query, translation, model: primaryModelKey, historyHash });
+    if (primaryResponse?.response) {
+      return {
+        modelKey: primaryModelKey,
+        cacheKey: primaryCacheKey,
+        response: primaryResponse,
+      };
+    }
 
-    return results.find((result) => result.response?.response) ?? null;
+    // Fast-path #2: If primary candidate misses and there are secondary candidates, check them in parallel.
+    if (modelCandidates.length > 1) {
+      const remainingCandidates = modelCandidates.slice(1).map((modelKey) => ({
+        modelKey,
+        cacheKey: buildCacheKey({ query, translation, model: modelKey, historyHash }),
+      }));
+
+      const results = await Promise.all(
+        remainingCandidates.map(async ({ modelKey, cacheKey }) => {
+          try {
+            const response = await getCachedResponse({ query, translation, model: modelKey, historyHash });
+            return { modelKey, cacheKey, response };
+          } catch {
+            return { modelKey, cacheKey, response: null };
+          }
+        })
+      );
+
+      return results.find((result) => result.response?.response) ?? null;
+    }
+
+    return null;
   } catch (err) {
     console.warn('[cache] Cache lookup error, falling back to LLM pipeline:', err);
     return null;

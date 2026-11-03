@@ -27,8 +27,21 @@ type TopicDatasetItem = {
 // Helpers
 // ---------------------------------------------------------------------------
 
+const TOKENIZE_SPLIT_RE = /[^a-z0-9]+/;
+
 function tokenize(text: string): string[] {
-  return text.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length >= 3);
+  return text.toLowerCase().split(TOKENIZE_SPLIT_RE).filter((t) => t.length >= 3);
+}
+
+const topicTokensCache = new Map<string, Set<string>>();
+
+function getTopicTokens(topic: TopicDatasetItem): Set<string> {
+  let cached = topicTokensCache.get(topic.id);
+  if (!cached) {
+    cached = new Set(tokenize(`${topic.label} ${topic.synonyms.join(' ')}`));
+    topicTokensCache.set(topic.id, cached);
+  }
+  return cached;
 }
 
 function tokenOverlapScore(queryTokens: Set<string>, candidateTokens: Set<string>): number {
@@ -49,6 +62,7 @@ let topicEmbeddingCachePromise: Promise<Map<string, number[]> | null> | null = n
 /** Clears the topic embedding cache. Useful in tests. */
 export function clearTopicEmbeddingCache(): void {
   topicEmbeddingCachePromise = null;
+  topicTokensCache.clear();
 }
 
 // ---------------------------------------------------------------------------
@@ -72,7 +86,7 @@ export async function detectMatchedTopics(
   // --- Stage 1: Lexical overlap ---
   const lexicalMatches: Array<{ id: string; score: number }> = [];
   for (const topic of topics) {
-    const candidateTokens = new Set(tokenize(`${topic.label} ${topic.synonyms.join(' ')}`));
+    const candidateTokens = getTopicTokens(topic);
     const score = tokenOverlapScore(queryTokens, candidateTokens);
     if (score > 0) lexicalMatches.push({ id: topic.id, score });
   }

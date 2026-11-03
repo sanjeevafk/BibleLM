@@ -21,6 +21,8 @@ export function getTursoClient(): Client | null {
   return tursoClientInstance;
 }
 
+const PG_PLACEHOLDER_RE = /\$\d+/g;
+
 /**
  * Returns the active database pool backed by Turso/libSQL over HTTP.
  * 100% compatible with Cloudflare Workers edge environment.
@@ -32,7 +34,7 @@ export function getDbPool(): DbPool | null {
   return {
     async query<R = unknown>(sql: string, params?: unknown[]): Promise<DbQueryResult<R>> {
       // Convert Postgres $1, $2 placeholders to SQLite ? placeholders if needed
-      const sqliteSql = sql.replace(/\$\d+/g, '?');
+      const sqliteSql = sql.replace(PG_PLACEHOLDER_RE, '?');
       const res = await client.execute({
         sql: sqliteSql,
         args: (params as any[]) || [],

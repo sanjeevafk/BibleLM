@@ -386,6 +386,17 @@ export function logContextUtilizationDiagnostics(
 // Cached-response streaming
 // ---------------------------------------------------------------------------
 
+const WORD_PAIRS_SPLIT_RE = /(\s+)/;
+
+function wordDeltas(input: string): string[] {
+  const words = input.split(WORD_PAIRS_SPLIT_RE).filter((part) => part.length > 0);
+  const deltas: string[] = [];
+  for (let i = 0; i < words.length; i += 2) {
+    deltas.push(words.slice(i, i + 2).join(''));
+  }
+  return deltas.length > 0 ? deltas : [input];
+}
+
 export async function streamTextFromContent(
   text: string,
   messages: Array<{ role: string; content: string }>,
@@ -397,15 +408,6 @@ export async function streamTextFromContent(
   // dumping 220-character blocks. Pacing is applied only to synthesized
   // playback (cache/fallback full text); live LLM chunks already arrive at
   // model pace, so re-chunking them adds no artificial delay.
-  const wordDeltas = (input: string): string[] => {
-    const words = input.split(/(\s+)/).filter((part) => part.length > 0);
-    const deltas: string[] = [];
-    for (let i = 0; i < words.length; i += 2) {
-      deltas.push(words.slice(i, i + 2).join(''));
-    }
-    return deltas.length > 0 ? deltas : [input];
-  };
-
   const chunks = hasLiveChunks
     ? (preferredChunks as string[]).flatMap(wordDeltas)
     : wordDeltas(text);

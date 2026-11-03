@@ -310,6 +310,13 @@ export async function getCrossReferences(reference: string): Promise<TskCrossRef
   return dedupeRefs(raw);
 }
 
+const TSK_BATCH_MAX_CACHE = 500;
+const tskBatchMemoryCache = new Map<string, TskCrossReference[]>();
+
+export function clearTskBatchMemoryCache(): void {
+  tskBatchMemoryCache.clear();
+}
+
 /**
  * Batched cross-reference lookup in a single round-trip query.
  * Eliminates N+1 HTTP calls to Turso during deterministic re-ranking.
@@ -323,18 +330,38 @@ export async function getCrossReferencesBatch(
   );
   if (normalized.length === 0) return result;
 
+  const needed: string[] = [];
+  for (const ref of normalized) {
+    const cached = tskBatchMemoryCache.get(ref);
+    if (cached) {
+      result.set(ref, cached);
+    } else {
+      needed.push(ref);
+    }
+  }
+  if (needed.length === 0) return result;
+
   try {
     const pool = getDbPool();
     if (pool) {
-      const placeholders = normalized.map(() => '?').join(', ');
+      const placeholders = needed.map(() => '?').join(', ');
       const res = await pool.query<{ verse_id: string; refs?: unknown }>(
         `SELECT verse_id, refs FROM tsk_refs WHERE verse_id IN (${placeholders})`,
-        normalized
+        needed
       );
       for (const row of res.rows) {
         if (typeof row.refs === 'string') {
           const decoded = decodeTskRefs(JSON.parse(row.refs));
-          if (decoded) result.set(row.verse_id.toUpperCase(), dedupeRefs(decoded));
+          if (decoded) {
+            const deduped = dedupeRefs(decoded);
+            const key = row.verse_id.toUpperCase();
+            result.set(key, deduped);
+            if (tskBatchMemoryCache.size >= TSK_BATCH_MAX_CACHE) {
+              const oldest = tskBatchMemoryCache.keys().next().value;
+              if (oldest !== undefined) tskBatchMemoryCache.delete(oldest);
+            }
+            tskBatchMemoryCache.set(key, deduped);
+          }
         }
       }
       if (result.size === normalized.length) return result;
@@ -349,7 +376,13 @@ export async function getCrossReferencesBatch(
     if (index) {
       for (const ref of missing) {
         const raw = index.get(ref) || [];
-        result.set(ref, dedupeRefs(raw));
+        const deduped = dedupeRefs(raw);
+        result.set(ref, deduped);
+        if (tskBatchMemoryCache.size >= TSK_BATCH_MAX_CACHE) {
+          const oldest = tskBatchMemoryCache.keys().next().value;
+          if (oldest !== undefined) tskBatchMemoryCache.delete(oldest);
+        }
+        tskBatchMemoryCache.set(ref, deduped);
       }
     }
   }

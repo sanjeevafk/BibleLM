@@ -14,6 +14,17 @@ const CODE_BLOCK_SUFFIX_RE = /```$/;
 const JSON_CATEGORY_RE = /"category"\s*:\s*"([^"]+)"/i;
 const JSON_SEARCH_QUERY_RE = /"searchQuery"\s*:\s*"([^"]+)"/i;
 
+let cachedGroqClient: ReturnType<typeof createGroq> | null = null;
+let cachedGroqApiKey: string | null = null;
+
+function getGroqClient(apiKey: string): ReturnType<typeof createGroq> {
+  if (!cachedGroqClient || cachedGroqApiKey !== apiKey) {
+    cachedGroqClient = createGroq({ apiKey });
+    cachedGroqApiKey = apiKey;
+  }
+  return cachedGroqClient;
+}
+
 function stripPromptTags(text: string): string {
   return text.replace(STRIP_PROMPT_TAGS_RE, '');
 }
@@ -28,7 +39,7 @@ export async function classifyAndRewriteQuery(
     return { category: 'BIBLICAL', searchQuery: query };
   }
 
-  const groq = createGroq({ apiKey: groqApiKey });
+  const groq = getGroqClient(groqApiKey);
 
   const historyText = history
     .filter((m) => m.role !== 'system')
@@ -64,7 +75,8 @@ Respond in this exact JSON format:
       system: systemInstruction,
       prompt: `CONVERSATION HISTORY:\n<conversation_history>\n${historyText}\n</conversation_history>\n\nLATEST USER QUERY:\n<user_query>\n${stripPromptTags(query)}\n</user_query>\n\nJSON Response:`,
       temperature: 0.1,
-      abortSignal: AbortSignal.timeout(15000),
+      maxOutputTokens: 120,
+      abortSignal: AbortSignal.timeout(6000),
     });
     text = result.text;
 

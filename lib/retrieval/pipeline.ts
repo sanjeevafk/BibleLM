@@ -158,8 +158,10 @@ async function getVerseTopicDataset(): Promise<Map<string, Map<string, number>> 
 }
 
 // tokenize is also used in getClusterBoostScores below.
+const TOKENIZE_SPLIT_RE = /[^a-z0-9]+/;
+
 function tokenize(text: string): string[] {
-  return text.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length >= 3);
+  return text.toLowerCase().split(TOKENIZE_SPLIT_RE).filter((t) => t.length >= 3);
 }
 
 function clamp01(value: number): number {

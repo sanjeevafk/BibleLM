@@ -53,17 +53,23 @@ type RetrievalContextCacheKeyInput = {
 
 const MAX_CACHE_KEY_QUERY_CHARS = 200;
 
+const NORMALIZE_WHITESPACE_RE = /\s+/g;
+const REF_SPACING_COLON_RE = /\b([a-z]+)\s*(\d+)\s*:\s*(\d+)\b/gi;
+const REF_SPACING_SPACE_RE = /\b([a-z]+)\s*(\d+)\s+(\d+)\b/gi;
+const PURE_REF_QUERY_RE =
+  /^(?:what (?:is|does|are)|read|show me|look up|give me|tell me|verse)?\s*[a-z0-9\s:]+(?:\s+say)?$/i;
+
 function normalizeCacheQuery(query: string): { normalized: string; hash: string } {
-  let cleaned = query.trim().replace(/\s+/g, ' ').toLowerCase();
+  let cleaned = query.trim().replace(NORMALIZE_WHITESPACE_RE, ' ').toLowerCase();
 
   if (cleaned.length <= 80) {
     const formattedRefSpacing = cleaned
-      .replace(/\b([a-z]+)\s*(\d+)\s*:\s*(\d+)\b/gi, '$1 $2:$3')
-      .replace(/\b([a-z]+)\s*(\d+)\s+(\d+)\b/gi, '$1 $2:$3');
+      .replace(REF_SPACING_COLON_RE, '$1 $2:$3')
+      .replace(REF_SPACING_SPACE_RE, '$1 $2:$3');
     const directRefs = extractDirectReferences(formattedRefSpacing);
     if (directRefs.length === 1 && !directRefs[0].endVerse) {
       const isPureRefQuery =
-        /^(?:what (?:is|does|are)|read|show me|look up|give me|tell me|verse)?\s*[a-z0-9\s:]+(?:\s+say)?$/i.test(cleaned) &&
+        PURE_REF_QUERY_RE.test(cleaned) &&
         cleaned.length <= 50;
       if (isPureRefQuery) {
         cleaned = `canon:${directRefs[0].book.toUpperCase()} ${directRefs[0].chapter}:${directRefs[0].verse}`;
@@ -108,17 +114,61 @@ function getWorkerCache(): Cache | null {
 
 const CACHE_URL_PREFIX = `${CACHE_KEY_ORIGIN}/__worker-cache?key=`;
 
+type L1CacheEntry<T = unknown> = {
+  value: T;
+  expiresAt: number;
+};
+
+const L1_MAX_ENTRIES = 300;
+const l1MemoryCache = new Map<string, L1CacheEntry>();
+
+export function clearL1Cache(): void {
+  l1MemoryCache.clear();
+}
+
+function getL1CacheValue<T>(key: string): T | null {
+  const entry = l1MemoryCache.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    l1MemoryCache.delete(key);
+    return null;
+  }
+  // Re-insert to refresh LRU order
+  l1MemoryCache.delete(key);
+  l1MemoryCache.set(key, entry);
+  return entry.value as T;
+}
+
+function setL1CacheValue<T>(key: string, value: T, ttlSeconds: number): void {
+  if (l1MemoryCache.size >= L1_MAX_ENTRIES) {
+    const oldestKey = l1MemoryCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      l1MemoryCache.delete(oldestKey);
+    }
+  }
+  l1MemoryCache.set(key, {
+    value,
+    expiresAt: Date.now() + ttlSeconds * 1000,
+  });
+}
+
 function createSyntheticCacheKey(key: string): Request {
   return new Request(CACHE_URL_PREFIX + encodeURIComponent(key));
 }
 
 async function readCacheValue<T>(key: string, label: string): Promise<T | null> {
+  const l1Hit = getL1CacheValue<T>(key);
+  if (l1Hit !== null) return l1Hit;
+
   const cache = getWorkerCache();
   if (!cache) return null;
 
   try {
     const response = await cache.match(createSyntheticCacheKey(key));
-    return response ? await response.json() as T : null;
+    if (!response) return null;
+    const value = (await response.json()) as T;
+    setL1CacheValue(key, value, 3600);
+    return value;
   } catch (error) {
     console.warn(`[cache] ${label} read failed; continuing without cache.`, error);
     return null;
@@ -131,6 +181,8 @@ async function writeCacheValue<T>(
   ttlSeconds: number,
   label: string
 ): Promise<void> {
+  setL1CacheValue(key, value, ttlSeconds);
+
   const cache = getWorkerCache();
   if (!cache) return;
 

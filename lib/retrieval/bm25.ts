@@ -28,6 +28,14 @@ export type RawBM25State = {
   docLengths: Record<string, number>;
 };
 
+const BM25_PUNCTUATION_RE = /[^\w\s']/g;
+const BM25_WHITESPACE_RE = /\s+/;
+const BM25_WHITESPACE_GLOBAL_RE = /\s+/g;
+
+function normalizeForPhrase(text: string): string {
+  return text.toLowerCase().replace(BM25_PUNCTUATION_RE, ' ').replace(BM25_WHITESPACE_GLOBAL_RE, ' ').trim();
+}
+
 export class BM25Engine {
   private k1: number;
   private b: number;
@@ -54,8 +62,8 @@ export class BM25Engine {
   private tokenize(text: string): string[] {
     return text
       .toLowerCase()
-      .replace(/[^\w\s']/g, ' ') // Preserve apostrophes, but strip other punctuation
-      .split(/\s+/)
+      .replace(BM25_PUNCTUATION_RE, ' ') // Preserve apostrophes, but strip other punctuation
+      .split(BM25_WHITESPACE_RE)
       .filter(t => t.length > 0);
   }
 
@@ -168,9 +176,6 @@ export class BM25Engine {
     const sortedCandidates = Array.from(scores.entries())
       .map(([docId, score]) => ({ doc: this.docs.get(docId) ?? { id: docId, text: '' }, score }))
       .sort((a, b) => b.score - a.score);
-
-    const normalizeForPhrase = (text: string) =>
-      text.toLowerCase().replace(/[^\w\s']/g, ' ').replace(/\s+/g, ' ').trim();
 
     const normalizedQuery = normalizeForPhrase(query);
     if (normalizedQuery.length > 5) { // Only boost longer queries

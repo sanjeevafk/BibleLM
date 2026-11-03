@@ -37,8 +37,10 @@ const AMBIGUOUS_TOP5_MARGIN = 0.04;
 const CITATION_REGEX =
   /\b(?:([1-3])\s*)?(Gen|Exo|Lev|Num|Deu|Jos|Jdg|Rut|Sa|Ki|Ch|Ezr|Neh|Est|Job|Ps|Pro|Ecc|Song|Isa|Jer|Lam|Eze|Ezk|Dan|Hos|Joe|Amo|Oba|Jon|Mic|Nah|Hab|Zep|Hag|Zec|Mal|Mat|Mrk|Luk|Joh|Jhn|Jn|Act|Rom|Cor|Gal|Eph|Phil|Phm|Col|The|Tim|Tit|Heb|Jas|Pet|Jude|Rev)[a-z]*\s+\d+(?::\d+)?\b/i;
 
+const WHITESPACE_SPLIT_RE = /\s+/;
+
 function wordCount(query: string): number {
-  return query.trim().split(/\s+/).filter(Boolean).length;
+  return query.trim().split(WHITESPACE_SPLIT_RE).filter(Boolean).length;
 }
 
 function sortedByScore(candidates: RankedVerse[]): RankedVerse[] {

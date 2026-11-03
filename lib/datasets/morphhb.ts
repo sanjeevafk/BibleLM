@@ -87,6 +87,13 @@ export async function loadMorphHB(bookRaw: string): Promise<MorphBookData | null
   ]);
 }
 
+const MORPH_MAX_CACHE = 200;
+const morphMemoryCache = new Map<string, MorphWord[]>();
+
+export function clearMorphMemoryCache(): void {
+  morphMemoryCache.clear();
+}
+
 export async function getMorphForVerse(
   bookRaw: string,
   chapter: number,
@@ -94,18 +101,28 @@ export async function getMorphForVerse(
 ): Promise<MorphWord[] | null> {
   const book = normalizeBook(bookRaw);
   if (book && Number.isFinite(chapter) && Number.isFinite(verse)) {
+    const cacheKey = `${book} ${chapter}:${verse}`;
+    const cached = morphMemoryCache.get(cacheKey);
+    if (cached) return cached;
+
     try {
       const pool = getDbPool();
       if (pool) {
         const res = await pool.query<{ tokens?: unknown }>(
           'SELECT tokens FROM morph_ot WHERE verse_id = ?',
-          [`${book} ${chapter}:${verse}`]
+          [cacheKey]
         );
         const raw = res.rows[0]?.tokens;
         if (typeof raw === 'string') {
           const decoded = decodeMorphTokens(JSON.parse(raw));
           if (decoded && decoded.length > 0) {
-            return decoded.map((t) => ({ t: t.t, s: t.s, m: t.m || '' }));
+            const tokens = decoded.map((t) => ({ t: t.t, s: t.s, m: t.m || '' }));
+            if (morphMemoryCache.size >= MORPH_MAX_CACHE) {
+              const oldest = morphMemoryCache.keys().next().value;
+              if (oldest !== undefined) morphMemoryCache.delete(oldest);
+            }
+            morphMemoryCache.set(cacheKey, tokens);
+            return tokens;
           }
         }
       }
