@@ -247,6 +247,24 @@ export function clearVerseContextCache(): void {
   verseContextCache.clear();
 }
 
+export function primeVerseContextCache(verseId: string, text: string, translation: string = 'BSB'): void {
+  const trans = translation || 'BSB';
+  const normRef = verseId.trim().toUpperCase();
+  const key = `${normRef}:${trans}`;
+  if (!verseContextCache.has(key)) {
+    if (verseContextCache.size >= MAX_CACHED_VERSES) {
+      const oldestKey = verseContextCache.keys().next().value;
+      if (oldestKey !== undefined) verseContextCache.delete(oldestKey);
+    }
+    verseContextCache.set(key, {
+      reference: normRef,
+      text: text.trim(),
+      translation: trans,
+      original: [],
+    });
+  }
+}
+
 export async function fetchVersesByIds(verseIds: string[], translation: string): Promise<VerseContext[]> {
   if (verseIds.length === 0) return [];
 

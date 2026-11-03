@@ -1,6 +1,7 @@
 import { getDbPool } from '../db';
 import type { VerseResult } from './types';
 import { BM25Engine } from './bm25';
+import { primeVerseContextCache } from './verse-fetch';
 
 const FTS_PUNCTUATION_RE = /[^\w\s']/g;
 const FTS_WHITESPACE_RE = /\s+/;
@@ -39,8 +40,9 @@ export async function searchTursoFts(query: string, topK: number): Promise<Verse
   try {
     // In SQLite FTS5, bm25() returns negative numbers where more negative = more relevant.
     // -bm25() converts to a positive relevance score.
-    const res = await pool.query<{ id: string; score: number }>(
-      `SELECT id, -bm25(verses_fts) as score
+    // Single-hop retrieval: return both id and text in one query and prime the cache.
+    const res = await pool.query<{ id: string; text?: string; score: number }>(
+      `SELECT id, text, -bm25(verses_fts) as score
        FROM verses_fts
        WHERE verses_fts MATCH ?
        ORDER BY bm25(verses_fts) ASC
@@ -49,10 +51,15 @@ export async function searchTursoFts(query: string, topK: number): Promise<Verse
     );
 
     if (res.rows && res.rows.length > 0) {
-      return res.rows.map((row) => ({
-        verseId: row.id,
-        score: Number(row.score),
-      }));
+      return res.rows.map((row) => {
+        if (row.text) {
+          primeVerseContextCache(row.id, row.text, 'BSB');
+        }
+        return {
+          verseId: row.id,
+          score: Number(row.score),
+        };
+      });
     }
   } catch (err) {
     console.warn('[fts] Turso FTS5 search failed; falling back to local BM25:', err);

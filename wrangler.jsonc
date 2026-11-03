@@ -12,6 +12,9 @@
     "binding": "ASSETS",
     "not_found_handling": "single-page-application"
   },
+  "build": {
+    "command": "npm run build"
+  },
   "workers_dev": true,
   "preview_urls": false,
   "routes": [
@@ -26,7 +29,7 @@
   "vars": {
     "NODE_ENV": "production",
     "ENABLE_SEMANTIC_RERANKER": "1",
-    "ENABLE_NEURAL_RERANK": "1",
+    "ENABLE_NEURAL_RERANK": "0",
     "BIBLELM_SILENT_TRANSLATION_WARNINGS": "1",
     "BIBLELM_DISABLE_EXTERNAL_FALLBACK": "1"
   },

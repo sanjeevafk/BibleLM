@@ -52,6 +52,9 @@ import { matchPericopes, expandPericopeVerseIds } from './pericopes';
 import { TSK_CONFIG } from './types';
 import { detectMatchedTopics, isLowRetrievalConfidence } from './semantic-gate';
 
+const DEEP_MORPHOLOGY_QUERY_REGEX =
+  /\b(hebrew|greek|aramaic|strong'?s?|morpholog|lemma|root\s*word|etymolog|original\s*(language|text|word)|interlinear|lexic)\b/i;
+
 type VerseMetadataRecord = {
   verseId?: string;
   confidence?: number;
@@ -734,15 +737,20 @@ export async function retrieveContextForQuery(
 
   attachIndexedOriginals(postProcessed);
   const enrichStartedAt = performance.now();
-  // Optimization #4: Selective Enrichment
-  // Enrich top focal verses (up to 3) deeply with MorphHB/OpenGNT/definitions.
-  // Context-window and background verses already have in-memory indexed Strong's tags.
-  const FOCAL_ENRICHMENT_LIMIT = 3;
-  const focalVerses = postProcessed.slice(0, FOCAL_ENRICHMENT_LIMIT);
-  await Promise.all([
-    enrichOriginalLanguages(focalVerses),
-    applyTranslationOverride(postProcessed, translation),
-  ]);
+  // On-demand deep morphology: Only queries requiring linguistic or word study
+  // incur the multi-table DB round-trips for MorphHB/OpenGNT parse codes.
+  // Standard topical/study queries already have in-memory indexed Strong's tags from attachIndexedOriginals.
+  const needsDeepMorphology = DEEP_MORPHOLOGY_QUERY_REGEX.test(normalizedQuery);
+  if (needsDeepMorphology) {
+    const FOCAL_ENRICHMENT_LIMIT = 3;
+    const focalVerses = postProcessed.slice(0, FOCAL_ENRICHMENT_LIMIT);
+    await Promise.all([
+      enrichOriginalLanguages(focalVerses),
+      applyTranslationOverride(postProcessed, translation),
+    ]);
+  } else {
+    await applyTranslationOverride(postProcessed, translation);
+  }
   recordRetrievalMetric(instrumentation, 'enrich_ms', enrichStartedAt);
   const deduped = dedupeByVerseId(postProcessed);
   const finalLimit = matchedPericopes.length > 0 ? effectiveLimit : topK;
