@@ -71,7 +71,7 @@
     "wrangler": "^4.156.2"
   },
   "overrides": {
-    "minimatch": "^11.0.4",
+    "minimatch": "^11.0.10",
     "@vitest/mocker": "^4.1.12",
     "@ai-sdk/provider-utils": "^4.0.64",
     "@humanfs/node": "^0.16.8",
