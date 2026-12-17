@@ -171,7 +171,7 @@ export async function classifyAndRewriteQuery(
     typeof apiKeyOrOptions === 'string' ? { apiKey: apiKeyOrOptions } : (apiKeyOrOptions ?? {});
   const groqApiKey = opts.apiKey || process.env.GROQ_API_KEY?.trim();
   const metaApiKey = opts.metaApiKey || process.env.MODEL_API_KEY?.trim();
-  const preferMeta = opts.preferMeta === true;
+  const preferMeta = opts.preferMeta === true || process.env.PREFER_META_LLM === '1';
 
   if (!groqApiKey && !metaApiKey) {
     return { category: 'BIBLICAL', searchQuery: query };

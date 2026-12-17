@@ -49,6 +49,8 @@ describe('generateWithFallback', () => {
     vi.clearAllMocks();
     vi.resetModules();
     process.env.GROQ_API_KEY = 'test-key';
+    delete process.env.MODEL_API_KEY;
+    delete process.env.PREFER_META_LLM;
   });
 
   it('returns content from the primary Groq model on success', async () => {

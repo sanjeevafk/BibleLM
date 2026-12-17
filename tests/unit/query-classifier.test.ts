@@ -30,6 +30,7 @@ describe('Turn 2+ query classifier optimization', () => {
     clearL1Cache();
     process.env.GROQ_API_KEY = 'test-key';
     delete process.env.MODEL_API_KEY;
+    delete process.env.PREFER_META_LLM;
   });
 
   it('fast-paths conversational pleasantries and bot meta questions without calling Groq', async () => {

@@ -1,10 +1,13 @@
 import { createGroq } from '@ai-sdk/groq';
 import { streamText } from 'ai';
+import { callMetaResponses, DEFAULT_META_MODEL } from './meta-responses';
 
 type FallbackOptions = {
   maxTokens?: number;
   temperature?: number;
   apiKey?: string;
+  metaApiKey?: string;
+  preferMeta?: boolean;
   fallbackContent?: string;
   /** Cloudflare Workers AI binding for zero-config native LLM fallback */
   aiBinding?: unknown;
@@ -14,7 +17,7 @@ type FallbackOptions = {
 };
 
 export type FallbackResult =
-  | { type: 'content'; content: string; modelUsed: `groq:${string}` | 'cloudflare:@cf/meta/llama-3.1-8b-instruct'; finalFallback?: false; chunks: string[] }
+  | { type: 'content'; content: string; modelUsed: `groq:${string}` | `meta:${string}` | 'cloudflare:@cf/meta/llama-3.1-8b-instruct'; finalFallback?: false; chunks: string[] }
   | { type: 'content'; content: string; modelUsed: 'context-only'; finalFallback: true; chunks?: undefined };
 
 const DEFAULT_GROQ_PRIMARY_MODEL = 'openai/gpt-oss-20b';
@@ -257,6 +260,49 @@ export async function generateWithFallback(
     const maxTokens = options.maxTokens ?? DEFAULT_MAX_TOKENS;
     const temperature = options.temperature ?? DEFAULT_TEMPERATURE;
     const groqApiKey = options.apiKey || process.env.GROQ_API_KEY;
+    const metaApiKey = (options.metaApiKey || process.env.MODEL_API_KEY || '').trim();
+    const preferMeta = options.preferMeta === true || process.env.PREFER_META_LLM === '1';
+
+    const tryMetaGeneration = async (): Promise<FallbackResult | null> => {
+      if (!metaApiKey) return null;
+      const { signal: attemptSignal, cleanup: cleanupSignal } = createAttemptAbortSignal(options.abortSignal);
+      try {
+        const metaModel = process.env.EVAL_MODEL || DEFAULT_META_MODEL;
+        const result = await callMetaResponses({
+          apiKey: metaApiKey,
+          model: metaModel,
+          input: prompt,
+          temperature,
+          maxOutputTokens: Math.max(maxTokens * 3, 2048),
+          reasoningEffort: 'low',
+          abortSignal: attemptSignal,
+        });
+        console.log(`[llm] Using Meta: ${result.model}`);
+        if (options.onChunk) {
+          hasEmittedAnyChunk = true;
+          await options.onChunk(result.text);
+        }
+        return {
+          type: 'content',
+          content: result.text,
+          modelUsed: `meta:${result.model}`,
+          chunks: [result.text],
+        };
+      } catch (metaErr) {
+        if (options.abortSignal?.aborted || hasEmittedAnyChunk) {
+          throw metaErr;
+        }
+        console.warn('[llm] Meta Responses API error:', metaErr);
+        return null;
+      } finally {
+        cleanupSignal();
+      }
+    };
+
+    if (preferMeta && metaApiKey) {
+      const metaResult = await tryMetaGeneration();
+      if (metaResult) return metaResult;
+    }
 
     if (groqApiKey) {
       const groq = getGroqClient(groqApiKey);
@@ -353,7 +399,12 @@ export async function generateWithFallback(
       }
     }
 
-    if (!groqApiKey && !options.aiBinding) {
+    if (!preferMeta && metaApiKey) {
+      const metaResult = await tryMetaGeneration();
+      if (metaResult) return metaResult;
+    }
+
+    if (!groqApiKey && !options.aiBinding && !metaApiKey) {
       console.error('[llm] Unexpected error: GROQ_API_KEY missing');
     }
 
