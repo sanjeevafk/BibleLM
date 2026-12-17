@@ -92,6 +92,22 @@ describe('fetchStudyChapter (static assets)', () => {
     );
     await expect(fetchStudyChapter('LUK', 10)).resolves.toBeNull();
   });
+
+  it('recovers cleanly when /data/translations-index.json fails transiently on first load', async () => {
+    let failIndex = true;
+    setStudyFetchImpl((url) => {
+      if (url === '/data/translations-index.json' && failIndex) {
+        return Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve(null) });
+      }
+      return stubFetch(url);
+    });
+
+    await expect(fetchStudyChapter('LUK', 10, 'BSB', 'KJV')).resolves.toBeNull();
+
+    failIndex = false;
+    const recovered = await fetchStudyChapter('LUK', 10, 'BSB', 'KJV');
+    expect(recovered?.verses[24].primary).toContain('expert in the law');
+  });
 });
 
 describe('fetchStrongsDetail (static dict)', () => {

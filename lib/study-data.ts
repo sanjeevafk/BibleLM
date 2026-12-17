@@ -107,8 +107,10 @@ async function getTranslationsIndex(): Promise<Record<string, Record<string, str
       '/data/translations-index.json'
     )
       .then((index) => {
-        indexCache.translations = index ?? {};
-        return indexCache.translations;
+        if (index) {
+          indexCache.translations = index;
+        }
+        return index ?? {};
       })
       .finally(() => {
         indexInFlight = null;

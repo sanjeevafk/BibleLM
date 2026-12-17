@@ -132,9 +132,6 @@ async function loadLayer<T>(bookRaw: string, layer: keyof IndexEntry): Promise<T
       return data;
     } catch (error) {
       console.warn('OpenGNT layer load failed for %s %s', book, layer, error);
-      const cached = bookCache.get(book) || {};
-      (cached as Record<keyof IndexEntry, MorphBook | InterlinearBook | OpenGntClauseBook | null>)[layer] = null;
-      bookCache.set(book, cached);
       return null;
     } finally {
       inFlight.delete(key);

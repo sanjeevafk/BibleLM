@@ -30,6 +30,14 @@ function updateAssistant(
   return messages.map((message) => (message.id === id ? update(message) : message));
 }
 
+function clearMessagePhase(message: ChatMessage): ChatMessage {
+  if (!message.metadata?.phase) return message;
+  return {
+    ...message,
+    metadata: { ...message.metadata, phase: undefined },
+  };
+}
+
 function hasAssistantContent(message: ChatMessage): boolean {
   if (messageText(message).trim()) return true;
   return Boolean(
@@ -208,6 +216,7 @@ export function useNativeChat() {
       flushPendingDelta();
       if (streamError) throw new Error(streamError);
       if (streamGenerationRef.current === generation) {
+        setMessages((current) => updateAssistant(current, assistantId.current, clearMessagePhase));
         setStatus('ready');
       }
     } catch (cause) {
@@ -217,9 +226,10 @@ export function useNativeChat() {
       }
       setMessages((current) => {
         const last = current[current.length - 1];
-        return last?.role === 'assistant' && !hasAssistantContent(last)
-          ? current.slice(0, -1)
-          : current;
+        if (last?.role !== 'assistant') return current;
+        if (!hasAssistantContent(last)) return current.slice(0, -1);
+        const cleared = clearMessagePhase(last);
+        return cleared === last ? current : [...current.slice(0, -1), cleared];
       });
       if (cause instanceof Error && cause.name === 'AbortError') {
         setStatus('ready');
