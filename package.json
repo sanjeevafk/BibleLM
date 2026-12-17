@@ -62,12 +62,15 @@
     "ts-node": "^10.9.2",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.70.1",
-    "vite": "^8.3.5",
+    "vite": "^8.4.4",
     "vitest": "^4.1.12",
-    "wrangler": "^4.156.2"
+    "wrangler": "^4.175.0"
   },
   "overrides": {
-    "minimatch": "^11.0.4",
+    "cross-spawn": "^7.1.2",
+    "minimatch": "^11.0.10",
+    "semver": "^7.8.6",
+    "ws": "^8.23.0",
     "@vitest/mocker": "^4.1.12",
     "@ai-sdk/provider-utils": "^4.0.64",
     "@humanfs/node": "^0.16.8",
