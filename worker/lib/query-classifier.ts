@@ -7,6 +7,7 @@ import {
 import type { ChatTurn } from '../../lib/canon';
 import type { VerseContext } from '../../lib/bible-fetch';
 import { getGroqClient } from '../../lib/llm-fallback';
+import { callMetaResponses } from '../../lib/meta-responses';
 import { stripTagLikeSequences } from '../../lib/prompts';
 import { classifyAndExpand } from '../../lib/query-utils';
 import { matchPericopes } from '../../lib/retrieval/pericopes';
@@ -22,7 +23,7 @@ export interface ClassificationResult {
 
 const VALID_CATEGORIES = new Set<string>(['CONVERSATIONAL', 'OFF_TOPIC', 'BIBLICAL']);
 const STRIP_PROMPT_TAGS_RE = /<\/?\s*(user_query|conversation_history)\s*\/?\s*>/gi;
-const JSON_CODE_BLOCK_PREFIX_RE = /^```json\s*/;
+const JSON_CODE_BLOCK_PREFIX_RE = /^```(?:json)?\s*/i;
 const CODE_BLOCK_SUFFIX_RE = /```$/;
 const JSON_CATEGORY_RE = /"category"\s*:\s*"([^"]+)"/i;
 const JSON_SEARCH_QUERY_RE = /"searchQuery"\s*:\s*"([^"]+)"/i;
@@ -118,10 +119,42 @@ export function tryFastClassifyQuery(query: string): ClassificationResult | null
   return null;
 }
 
+export type ClassifyQueryOptions = {
+  apiKey?: string;
+  metaApiKey?: string;
+  preferMeta?: boolean;
+};
+
+function parseClassificationResponse(text: string, fallbackQuery: string): ClassificationResult | null {
+  let textToParse = text.trim();
+  if (textToParse.startsWith('```')) {
+    textToParse = textToParse.replace(JSON_CODE_BLOCK_PREFIX_RE, '').replace(CODE_BLOCK_SUFFIX_RE, '').trim();
+  }
+  try {
+    const parsed = JSON.parse(textToParse) as Partial<ClassificationResult>;
+    if (parsed && typeof parsed.category === 'string') {
+      return {
+        category: normalizeCategory(parsed.category),
+        searchQuery: normalizeSearchQuery(parsed.searchQuery, fallbackQuery),
+      };
+    }
+  } catch {
+    const categoryMatch = text.match(JSON_CATEGORY_RE);
+    const queryMatch = text.match(JSON_SEARCH_QUERY_RE);
+    if (categoryMatch) {
+      return {
+        category: normalizeCategory(categoryMatch[1]),
+        searchQuery: normalizeSearchQuery(queryMatch?.[1], fallbackQuery),
+      };
+    }
+  }
+  return null;
+}
+
 export async function classifyAndRewriteQuery(
   query: string,
   history: ChatTurn[],
-  apiKey?: string
+  apiKeyOrOptions?: string | ClassifyQueryOptions
 ): Promise<ClassificationResult> {
   const fastResult = tryFastClassifyQuery(query);
   if (fastResult) {
@@ -134,12 +167,15 @@ export async function classifyAndRewriteQuery(
     return cached;
   }
 
-  const groqApiKey = apiKey || process.env.GROQ_API_KEY;
-  if (!groqApiKey) {
+  const opts: ClassifyQueryOptions =
+    typeof apiKeyOrOptions === 'string' ? { apiKey: apiKeyOrOptions } : (apiKeyOrOptions ?? {});
+  const groqApiKey = opts.apiKey || process.env.GROQ_API_KEY?.trim();
+  const metaApiKey = opts.metaApiKey || process.env.MODEL_API_KEY?.trim();
+  const preferMeta = opts.preferMeta === true;
+
+  if (!groqApiKey && !metaApiKey) {
     return { category: 'BIBLICAL', searchQuery: query };
   }
-
-  const groq = getGroqClient(groqApiKey);
 
   const systemInstruction = `You are an AI assistant for a biblically-grounded chatbot.
 Analyze the user's latest query and the conversation history to classify the query's intent and, if biblical, rewrite it into a standalone search query for retrieving relevant Bible passages.
@@ -163,46 +199,46 @@ Respond in this exact JSON format:
   "searchQuery": "standalone search query here (only if category is BIBLICAL, otherwise empty string)"
 }`;
 
-  let text = '';
-  try {
+  const promptBody = `CONVERSATION HISTORY:\n<conversation_history>\n${historyText}\n</conversation_history>\n\nLATEST USER QUERY:\n<user_query>\n${stripPromptTags(query)}\n</user_query>\n\nJSON Response:`;
+
+  const tryGroq = async (): Promise<ClassificationResult | null> => {
+    if (!groqApiKey) return null;
+    const groq = getGroqClient(groqApiKey);
     const result = await generateText({
       model: groq(process.env.GROQ_PRIMARY_MODEL || 'openai/gpt-oss-20b'),
       system: systemInstruction,
-      prompt: `CONVERSATION HISTORY:\n<conversation_history>\n${historyText}\n</conversation_history>\n\nLATEST USER QUERY:\n<user_query>\n${stripPromptTags(query)}\n</user_query>\n\nJSON Response:`,
+      prompt: promptBody,
       temperature: 0.1,
       maxOutputTokens: 120,
-      abortSignal: AbortSignal.timeout(6000),
+      abortSignal: typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(6000) : undefined,
     });
-    text = result.text;
+    return parseClassificationResponse(result.text, query);
+  };
 
-    let textToParse = text.trim();
-    if (textToParse.startsWith('```')) {
-      textToParse = textToParse.replace(JSON_CODE_BLOCK_PREFIX_RE, '').replace(CODE_BLOCK_SUFFIX_RE, '').trim();
-    }
-    const parsed = JSON.parse(textToParse) as Partial<ClassificationResult>;
-    if (parsed && typeof parsed.category === 'string') {
-      const normalized: ClassificationResult = {
-        category: normalizeCategory(parsed.category),
-        searchQuery: normalizeSearchQuery(parsed.searchQuery, query),
-      };
-      setCachedQueryClassification({ query, historyDigest }, normalized).catch(() => {});
-      return normalized;
-    }
-  } catch (err) {
-    console.warn('[classifier] Query classification failed, falling back to default:', err);
+  const tryMeta = async (): Promise<ClassificationResult | null> => {
+    if (!metaApiKey) return null;
+    const result = await callMetaResponses({
+      apiKey: metaApiKey,
+      instructions: systemInstruction,
+      input: promptBody,
+      temperature: 0.1,
+      maxOutputTokens: 1024,
+      reasoningEffort: 'low',
+      abortSignal: typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(10000) : undefined,
+    });
+    return parseClassificationResponse(result.text, query);
+  };
+
+  const attempts = preferMeta ? [tryMeta, tryGroq] : [tryGroq, tryMeta];
+  for (const attempt of attempts) {
     try {
-      const categoryMatch = text.match(JSON_CATEGORY_RE);
-      const queryMatch = text.match(JSON_SEARCH_QUERY_RE);
-      if (categoryMatch) {
-        const recovered: ClassificationResult = {
-          category: normalizeCategory(categoryMatch[1]),
-          searchQuery: normalizeSearchQuery(queryMatch?.[1], query),
-        };
-        setCachedQueryClassification({ query, historyDigest }, recovered).catch(() => {});
-        return recovered;
+      const classified = await attempt();
+      if (classified) {
+        setCachedQueryClassification({ query, historyDigest }, classified).catch(() => {});
+        return classified;
       }
-    } catch {
-      // ignore
+    } catch (err) {
+      console.warn('[classifier] Query classification attempt failed, trying next provider:', err);
     }
   }
 

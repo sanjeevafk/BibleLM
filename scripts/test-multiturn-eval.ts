@@ -190,7 +190,9 @@ async function runMultiTurnEval() {
       let searchQuery = turn.userQuery;
       if (conversationHistory.length > 0) {
         const rewriteStart = Date.now();
-        const classification = await classifyAndRewriteQuery(turn.userQuery, conversationHistory);
+        const classification = await classifyAndRewriteQuery(turn.userQuery, conversationHistory, {
+          preferMeta: Boolean(process.env.MODEL_API_KEY?.trim()),
+        });
         searchQuery = classification.searchQuery;
         console.log(`• Context Rewritten Query (${Date.now() - rewriteStart}ms): "${searchQuery}"`);
       }

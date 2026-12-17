@@ -29,6 +29,7 @@ describe('Turn 2+ query classifier optimization', () => {
     vi.clearAllMocks();
     clearL1Cache();
     process.env.GROQ_API_KEY = 'test-key';
+    delete process.env.MODEL_API_KEY;
   });
 
   it('fast-paths conversational pleasantries and bot meta questions without calling Groq', async () => {
@@ -113,5 +114,67 @@ describe('Turn 2+ query classifier optimization', () => {
     const second = await classifyAndRewriteQuery('Why did he flee to the wilderness?', longHistory);
     expect(second).toEqual(first);
     expect(mockGenerateText).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses Meta Responses API when preferMeta is true or when Groq fails and MODEL_API_KEY is set', async () => {
+    const { classifyAndRewriteQuery } = await import('@/worker/lib/query-classifier');
+    process.env.MODEL_API_KEY = 'LLM_test_key';
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          status: 'completed',
+          output: [
+            { type: 'reasoning', summary: [] },
+            {
+              type: 'message',
+              content: [
+                {
+                  type: 'output_text',
+                  text: JSON.stringify({
+                    category: 'BIBLICAL',
+                    searchQuery: 'Elijah flees to wilderness Jezebel threat 1 Kings 19',
+                  }),
+                },
+              ],
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const directMeta = await classifyAndRewriteQuery('Why did he run away right after that?', PRODIGAL_HISTORY, {
+      preferMeta: true,
+    });
+    expect(directMeta.searchQuery).toContain('1 Kings 19');
+    expect(mockGenerateText).not.toHaveBeenCalled();
+
+    // Now simulate Groq failing with 401 and verify fallback to Meta on an uncached query.
+    mockGenerateText.mockRejectedValueOnce(new Error('Invalid API Key'));
+    fetchSpy.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          status: 'completed',
+          output: [
+            {
+              type: 'message',
+              content: [
+                {
+                  type: 'output_text',
+                  text: '{"category":"BIBLICAL","searchQuery":"father response older brother Luke 15:31"}',
+                },
+              ],
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const fallbackMeta = await classifyAndRewriteQuery("What was the father's exact response to him?", PRODIGAL_HISTORY);
+    expect(fallbackMeta.searchQuery).toContain('Luke 15:31');
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    fetchSpy.mockRestore();
   });
 });

@@ -7,43 +7,11 @@
 
 import { generateText } from 'ai';
 import { createGroq } from '@ai-sdk/groq';
-
-export const DEFAULT_META_API_URL = 'https://api.meta.ai/v1/responses';
-export const DEFAULT_META_MODEL = 'muse-ember-1.0';
-
-type MetaResponsePart = {
-  type?: string;
-  text?: string;
-};
-
-type MetaResponseItem = {
-  type?: string;
-  role?: string;
-  content?: MetaResponsePart[];
-};
-
-type MetaResponsesPayload = {
-  output_text?: string;
-  output?: MetaResponseItem[];
-  status?: string;
-  error?: { message?: string } | null;
-};
-
-export function extractMetaOutputText(payload: MetaResponsesPayload): string {
-  if (typeof payload.output_text === 'string' && payload.output_text.trim()) {
-    return payload.output_text.trim();
-  }
-  const chunks: string[] = [];
-  for (const item of payload.output ?? []) {
-    if (item.type !== 'message') continue;
-    for (const part of item.content ?? []) {
-      if (part.type === 'output_text' && typeof part.text === 'string') {
-        chunks.push(part.text);
-      }
-    }
-  }
-  return chunks.join('').trim();
-}
+import {
+  DEFAULT_META_API_URL,
+  DEFAULT_META_MODEL,
+  callMetaResponses,
+} from '../lib/meta-responses';
 
 export function getEvalProviderLabel(): string {
   const modelKey = process.env.MODEL_API_KEY?.trim();
@@ -67,36 +35,16 @@ export async function generateEvalCompletion(options: {
   if (modelKey) {
     // Reasoning models (muse-ember-1.0) consume part of max_output_tokens on reasoning.
     const maxOutputTokens = Math.max((options.maxTokens ?? 1024) * 3, 4096);
-    const res = await fetch(apiUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${modelKey}`,
-      },
-      body: JSON.stringify({
-        model: metaModel,
-        input: options.prompt,
-        stream: false,
-        reasoning: { effort: 'low' },
-        temperature: options.temperature ?? 0.1,
-        max_output_tokens: maxOutputTokens,
-      }),
+    const { text, model } = await callMetaResponses({
+      apiKey: modelKey,
+      apiUrl,
+      model: metaModel,
+      input: options.prompt,
+      temperature: options.temperature ?? 0.1,
+      maxOutputTokens,
+      reasoningEffort: 'low',
     });
-
-    const raw = await res.text();
-    if (!res.ok) {
-      throw new Error(`Meta API ${res.status}: ${raw.slice(0, 240)}`);
-    }
-
-    const parsed = JSON.parse(raw) as MetaResponsesPayload;
-    if (parsed.error?.message) {
-      throw new Error(`Meta API error: ${parsed.error.message}`);
-    }
-    const text = extractMetaOutputText(parsed);
-    if (!text) {
-      throw new Error(`Meta API returned empty output (status=${parsed.status ?? 'unknown'})`);
-    }
-    return { text, provider: `meta:${metaModel}` };
+    return { text, provider: `meta:${model}` };
   }
 
   const groqKey = process.env.GROQ_API_KEY?.trim();
