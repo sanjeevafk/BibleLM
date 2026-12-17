@@ -95,13 +95,16 @@ async function expandViaTurso(
     const neighborsBySource = new Map<string, Array<{ target_id: string; weight: number; kind: string }>>();
 
     for (const row of res.rows as unknown as Array<{ source_id: string; target_id: string; weight: number; kind: string }>) {
-      let list = neighborsBySource.get(row.source_id);
+      const sourceKey = row.source_id.toUpperCase();
+      let list = neighborsBySource.get(sourceKey);
       if (!list) {
         list = [];
-        neighborsBySource.set(row.source_id, list);
+        neighborsBySource.set(sourceKey, list);
       }
-      list.push(row);
+      list.push({ target_id: row.target_id.toUpperCase(), weight: row.weight, kind: row.kind });
     }
+
+    const isVerseId = (id: string): boolean => /(?:[1-3]\s+)?[A-Z0-9]{2,4}\s+\d+:\d+/i.test(id);
 
     for (const nodeId of frontier) {
       const neighbors = neighborsBySource.get(nodeId) || [];
@@ -112,7 +115,12 @@ async function expandViaTurso(
       for (const neighbor of validNeighbors) {
         let topicBonus = 0;
         if (neighbor.kind === 'topic') {
-          if (queryTopicIds.has(neighbor.target_id)) {
+          if (queryTopicIds.has(neighbor.target_id.toLowerCase())) {
+            topicBonus = 1;
+          }
+        } else if (isVerseId(neighbor.target_id)) {
+          const nNeighbors = neighborsBySource.get(neighbor.target_id);
+          if (nNeighbors?.some((nn) => nn.kind === 'topic' && queryTopicIds.has(nn.target_id.toLowerCase()))) {
             topicBonus = 1;
           }
         }
@@ -265,13 +273,13 @@ export async function graphRagExpand(
 
       for (const neighbor of validNeighbors) {
         let topicBonus = 0;
-        
+
         // Query topic overlap bonus
         if (neighbor.kind === 'topic') {
           if (queryTopicIds.has(neighbor.id)) {
             topicBonus = 1;
           }
-        } else if (neighbor.kind === 'verse') {
+        } else if (nodeKindMap.get(neighbor.id) === 'verse') {
           const nNeighbors = index.adjacency[neighbor.id];
           if (nNeighbors) {
             const hasMatchingTopic = nNeighbors.some(

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { messageText, type ChatMessage, type ChatMessageMetadata } from './chat-types';
 
 type ChatStatus = 'ready' | 'submitted' | 'streaming' | 'error';
@@ -27,7 +27,16 @@ function updateAssistant(
   id: string,
   update: (message: ChatMessage) => ChatMessage,
 ): ChatMessage[] {
-  return messages.map((message) => message.id === id ? update(message) : message);
+  return messages.map((message) => (message.id === id ? update(message) : message));
+}
+
+function normalizeIngestedMetadata(raw: ChatMessageMetadata | undefined): ChatMessageMetadata | undefined {
+  if (!raw) return undefined;
+  const response = raw.response ?? raw.metadata?.response;
+  return {
+    ...raw,
+    ...(response ? { response } : {}),
+  };
 }
 
 function hasAssistantContent(message: ChatMessage): boolean {
@@ -39,75 +48,116 @@ function hasAssistantContent(message: ChatMessage): boolean {
   );
 }
 
+const FRAME_SEP_RE = /\r?\n\r?\n/g;
+const LINE_SPLIT_RE = /\r?\n/;
+
 export function useNativeChat() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [status, setStatus] = useState<ChatStatus>('ready');
   const [error, setError] = useState<Error | null>(null);
   const [rateLimitWarning, setRateLimitWarning] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const messagesRef = useRef(messages);
-  messagesRef.current = messages;
+  const streamGenerationRef = useRef(0);
+  const isActiveRef = useRef(false);
+  const messagesRef = useRef<ChatMessage[]>(messages);
 
-  const publish = useCallback((next: ChatMessage[] | ((current: ChatMessage[]) => ChatMessage[])) => {
-    setMessages((current) => {
-      const value = typeof next === 'function' ? next(current) : next;
-      messagesRef.current = value;
-      return value;
-    });
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
+  useEffect(() => {
+    return () => {
+      streamGenerationRef.current += 1;
+      isActiveRef.current = false;
+      abortRef.current?.abort();
+    };
   }, []);
-
-  const consumeFrame = useCallback((frame: string, assistantId: { current: string }, fail: (message: string) => void) => {
-    const data = frame
-      .split(/\r?\n/)
-      .filter((line) => line.startsWith('data:'))
-      .map((line) => line.slice(5).replace(/^ /, ''))
-      .join('\n');
-    if (!data || data === '[DONE]') return;
-
-    let part: Record<string, unknown>;
-    try {
-      part = JSON.parse(data) as Record<string, unknown>;
-    } catch {
-      return;
-    }
-
-    const type = part.type;
-    const metadata = (part.messageMetadata ?? part.metadata) as ChatMessageMetadata | undefined;
-    if (type === 'start') {
-      const previousId = assistantId.current;
-      const serverId = typeof part.messageId === 'string' ? part.messageId : assistantId.current;
-      assistantId.current = serverId;
-      publish((current) => updateAssistant(current, previousId, (message) => ({
-        ...message,
-        id: serverId,
-        metadata: { ...message.metadata, ...metadata },
-      })));
-      setStatus('streaming');
-    } else if (type === 'text-delta' && typeof part.delta === 'string') {
-      publish((current) => updateAssistant(current, assistantId.current, (message) => {
-        const text = messageText(message) + (part.delta as string);
-        return { ...message, parts: [{ type: 'text', text }] };
-      }));
-      setStatus('streaming');
-    } else if (type === 'finish') {
-      if (metadata) {
-        publish((current) => updateAssistant(current, assistantId.current, (message) => ({
-          ...message,
-          metadata: { ...message.metadata, ...metadata },
-        })));
-      }
-    } else if (type === 'error') {
-      fail(typeof part.errorText === 'string' ? part.errorText : 'The response stream failed.');
-    }
-  }, [publish]);
 
   const stream = useCallback(async (history: ChatMessage[], translation: string, assistant: ChatMessage) => {
     const controller = new AbortController();
+    const generation = ++streamGenerationRef.current;
+    isActiveRef.current = true;
     abortRef.current?.abort();
     abortRef.current = controller;
     setError(null);
     setRateLimitWarning(null);
     setStatus('submitted');
+
+    let pendingDelta = '';
+    let rafId: number | null = null;
+    const assistantId = { current: assistant.id };
+
+    const flushPendingDelta = () => {
+      if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (!pendingDelta || streamGenerationRef.current !== generation) return;
+      const chunk = pendingDelta;
+      pendingDelta = '';
+      setMessages((current) => updateAssistant(current, assistantId.current, (message) => ({
+        ...message,
+        parts: [{ type: 'text', text: messageText(message) + chunk }],
+      })));
+      setStatus('streaming');
+    };
+
+    const scheduleDeltaFlush = (delta: string) => {
+      pendingDelta += delta;
+      if (typeof requestAnimationFrame !== 'function') {
+        flushPendingDelta();
+        return;
+      }
+      if (rafId === null) {
+        rafId = requestAnimationFrame(() => {
+          rafId = null;
+          flushPendingDelta();
+        });
+      }
+    };
+
+    const consumeFrame = (frame: string): string | null => {
+      const data = frame
+        .split(LINE_SPLIT_RE)
+        .filter((line) => line.startsWith('data:'))
+        .map((line) => line.slice(5).replace(/^ /, ''))
+        .join('\n');
+      if (!data || data === '[DONE]') return null;
+
+      let part: Record<string, unknown>;
+      try {
+        part = JSON.parse(data) as Record<string, unknown>;
+      } catch {
+        return null;
+      }
+
+      const type = part.type;
+      const metadata = normalizeIngestedMetadata((part.messageMetadata ?? part.metadata) as ChatMessageMetadata | undefined);
+      if (type === 'start') {
+        flushPendingDelta();
+        const previousId = assistantId.current;
+        const serverId = typeof part.messageId === 'string' ? part.messageId : assistantId.current;
+        assistantId.current = serverId;
+        setMessages((current) => updateAssistant(current, previousId, (message) => ({
+          ...message,
+          id: serverId,
+          metadata: { ...message.metadata, ...metadata },
+        })));
+        setStatus('streaming');
+      } else if (type === 'text-delta' && typeof part.delta === 'string') {
+        scheduleDeltaFlush(part.delta);
+      } else if (type === 'finish') {
+        flushPendingDelta();
+        setMessages((current) => updateAssistant(current, assistantId.current, (message) => ({
+          ...message,
+          metadata: { ...message.metadata, ...metadata, phase: undefined },
+        })));
+      } else if (type === 'error') {
+        flushPendingDelta();
+        return typeof part.errorText === 'string' ? part.errorText : 'The response stream failed.';
+      }
+      return null;
+    };
 
     try {
       const response = await fetch('/api/chat', {
@@ -122,6 +172,7 @@ export function useNativeChat() {
         }),
         signal: controller.signal,
       });
+      if (streamGenerationRef.current !== generation) return;
       setRateLimitWarning(response.headers.get('x-rate-limit-warning'));
       if (!response.ok) {
         const body = await response.json().catch(() => null);
@@ -131,35 +182,56 @@ export function useNativeChat() {
 
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
-      const assistantId = { current: assistant.id };
       let buffer = '';
       let streamError: string | null = null;
-      const fail = (message: string) => { streamError = message; };
 
       while (true) {
         const { value, done } = await reader.read();
+        if (streamGenerationRef.current !== generation) {
+          await reader.cancel().catch(() => {});
+          return;
+        }
         buffer += decoder.decode(value, { stream: !done });
-        let boundary = buffer.search(/\r?\n\r?\n/);
-        while (boundary !== -1) {
-          const frame = buffer.slice(0, boundary);
-          const separator = buffer.slice(boundary).match(/^\r?\n\r?\n/)?.[0] || '\n\n';
-          buffer = buffer.slice(boundary + separator.length);
-          consumeFrame(frame, assistantId, fail);
-          boundary = buffer.search(/\r?\n\r?\n/);
+
+        FRAME_SEP_RE.lastIndex = 0;
+        let lastOffset = 0;
+        let sepMatch: RegExpExecArray | null;
+        while ((sepMatch = FRAME_SEP_RE.exec(buffer)) !== null) {
+          const frame = buffer.slice(lastOffset, sepMatch.index);
+          lastOffset = sepMatch.index + sepMatch[0].length;
+          streamError = consumeFrame(frame);
+          if (streamError) break;
+        }
+        if (lastOffset > 0) {
+          buffer = buffer.slice(lastOffset);
+        }
+        if (streamError) {
+          await reader.cancel().catch(() => {});
+          break;
         }
         if (done) break;
       }
-      if (buffer.trim()) consumeFrame(buffer, assistantId, fail);
+
+      if (!streamError && buffer.trim()) {
+        streamError = consumeFrame(buffer);
+      }
+      flushPendingDelta();
       if (streamError) throw new Error(streamError);
-      setStatus('ready');
+      if (streamGenerationRef.current === generation) {
+        setStatus('ready');
+      }
     } catch (cause) {
+      flushPendingDelta();
+      if (streamGenerationRef.current !== generation) {
+        return;
+      }
+      setMessages((current) => {
+        const last = current[current.length - 1];
+        return last?.role === 'assistant' && !hasAssistantContent(last)
+          ? current.slice(0, -1)
+          : current;
+      });
       if (cause instanceof Error && cause.name === 'AbortError') {
-        publish((current) => {
-          const last = current[current.length - 1];
-          return last?.role === 'assistant' && !hasAssistantContent(last)
-            ? current.slice(0, -1)
-            : current;
-        });
         setStatus('ready');
         return;
       }
@@ -167,44 +239,61 @@ export function useNativeChat() {
       setError(nextError);
       setStatus('error');
     } finally {
-      if (abortRef.current === controller) abortRef.current = null;
+      if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafId);
+      }
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+      }
+      if (streamGenerationRef.current === generation) {
+        isActiveRef.current = false;
+      }
     }
-  }, [consumeFrame, publish]);
+  }, []);
 
   const sendMessage = useCallback(async (text: string, translation: string) => {
     const content = text.trim();
-    if (!content || status === 'submitted' || status === 'streaming') return;
+    if (!content || isActiveRef.current) return;
     const user = makeMessage('user', content);
     const assistant = makeMessage('assistant', '');
     const history = [...messagesRef.current, user];
-    publish([...history, assistant]);
+    const nextMessages = [...history, assistant];
+    messagesRef.current = nextMessages;
+    setMessages(nextMessages);
     await stream(history, translation, assistant);
-  }, [publish, status, stream]);
+  }, [stream]);
 
   const regenerate = useCallback(async (translation: string) => {
+    if (isActiveRef.current) return;
     const current = messagesRef.current;
     let lastUserIndex = -1;
     for (let index = current.length - 1; index >= 0; index -= 1) {
       if (current[index].role === 'user') { lastUserIndex = index; break; }
     }
-    if (lastUserIndex < 0 || status === 'submitted' || status === 'streaming') return;
+    if (lastUserIndex < 0) return;
     const history = current.slice(0, lastUserIndex + 1);
     const assistant = makeMessage('assistant', '');
-    publish([...history, assistant]);
+    const nextMessages = [...history, assistant];
+    messagesRef.current = nextMessages;
+    setMessages(nextMessages);
     await stream(history, translation, assistant);
-  }, [publish, status, stream]);
+  }, [stream]);
 
   const stop = useCallback(() => {
+    isActiveRef.current = false;
     abortRef.current?.abort();
   }, []);
 
   const clear = useCallback(() => {
+    streamGenerationRef.current += 1;
+    isActiveRef.current = false;
     abortRef.current?.abort();
-    publish([]);
+    messagesRef.current = [];
+    setMessages([]);
     setError(null);
     setRateLimitWarning(null);
     setStatus('ready');
-  }, [publish]);
+  }, []);
 
   return { messages, status, error, rateLimitWarning, sendMessage, regenerate, stop, clear };
 }

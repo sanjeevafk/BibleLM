@@ -11,6 +11,5 @@ export default function App() {
   }, [path]);
 
   if (path === '/chat' || path === '/chat/') return <ChatPage />;
-  if (path === '/' || path === '') return <HomePage />;
   return <HomePage />;
 }

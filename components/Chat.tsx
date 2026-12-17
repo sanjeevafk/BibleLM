@@ -1,11 +1,16 @@
 import React, { useEffect, useRef, useState, useCallback, useLayoutEffect } from 'react';
 import { Message } from './Message';
-import { TranslationSelect } from './TranslationSelect';
+import {
+  SUPPORTED_TRANSLATION_CODES,
+  TranslationSelect,
+  type TranslationCode,
+} from './TranslationSelect';
 import { StudyPane } from './study/StudyPane';
 import { useStudyPane } from './study/useStudyPane';
 import { Icon } from './Icon';
 import { messageText, type ChatMessage } from './chat-types';
 import { useNativeChat } from './useNativeChat';
+import { useDarkMode, useMediaQuery } from './useDarkMode';
 
 type ChatInnerProps = {
   isDarkMode: boolean;
@@ -14,8 +19,7 @@ type ChatInnerProps = {
 };
 
 const TRANSLATION_STORAGE_KEY = 'biblelm-translation';
-const DEFAULT_TRANSLATION = 'BSB';
-const VALID_TRANSLATIONS = ['BSB', 'KJV', 'WEB', 'ASV', 'NHEB'];
+const DEFAULT_TRANSLATION: TranslationCode = 'BSB';
 
 const STARTER_PROMPTS = [
   'Good Samaritan in Greek',
@@ -30,20 +34,8 @@ function getAssistantText(message: ChatMessage): string {
 }
 
 export function Chat() {
-  const [isDarkMode, setIsDarkMode] = useState(() => {
-    const stored = localStorage.getItem('biblelm-dark-mode');
-    return stored !== null ? stored === 'true' : window.matchMedia('(prefers-color-scheme: dark)').matches;
-  });
+  const { isDarkMode, toggleDarkMode } = useDarkMode();
   const [resetKey, setResetKey] = useState(0);
-
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', isDarkMode);
-    localStorage.setItem('biblelm-dark-mode', String(isDarkMode));
-  }, [isDarkMode]);
-
-  const toggleDarkMode = () => {
-    setIsDarkMode((value) => !value);
-  };
 
   const handleNewChat = () => {
     setResetKey((prev) => prev + 1);
@@ -65,29 +57,41 @@ function ChatInner({
   onNewChat,
 }: ChatInnerProps) {
   const [input, setInput] = useState('');
-  const [selectedTranslation, setSelectedTranslation] = useState(() => {
+  const [selectedTranslation, setSelectedTranslation] = useState<TranslationCode>(() => {
     if (typeof window === 'undefined') {
       return DEFAULT_TRANSLATION;
     }
-    const stored = localStorage.getItem(TRANSLATION_STORAGE_KEY);
-    return stored && VALID_TRANSLATIONS.includes(stored) ? stored : DEFAULT_TRANSLATION;
+    const stored = localStorage.getItem(TRANSLATION_STORAGE_KEY) as TranslationCode | null;
+    return stored && SUPPORTED_TRANSLATION_CODES.includes(stored) ? stored : DEFAULT_TRANSLATION;
   });
   const scrollRef = useRef<HTMLDivElement>(null);
+  const isDesktopLayout = useMediaQuery('(min-width: 1024px)');
 
   const study = useStudyPane();
-  const [studyPrimary, setStudyPrimary] = useState(selectedTranslation);
-  const [studySecondary, setStudySecondary] = useState(
+  const [studyPrimary, setStudyPrimary] = useState<TranslationCode>(selectedTranslation);
+  const [studySecondary, setStudySecondary] = useState<TranslationCode>(
     selectedTranslation === 'KJV' ? 'WEB' : 'KJV'
   );
+  const hasCustomStudyTranslations = useRef(false);
 
-  // The study pane opens on the chat translation unless the user picked
-  // explicit study translations already.
+  // Sync default study translations to the active chat translation until the
+  // user explicitly picks a translation inside the study pane.
   useEffect(() => {
-    if (!study.isOpen) {
+    if (!hasCustomStudyTranslations.current) {
       setStudyPrimary(selectedTranslation);
       setStudySecondary(selectedTranslation === 'KJV' ? 'WEB' : 'KJV');
     }
-  }, [selectedTranslation, study.isOpen]);
+  }, [selectedTranslation]);
+
+  const handleStudyPrimaryChange = useCallback((next: TranslationCode) => {
+    hasCustomStudyTranslations.current = true;
+    setStudyPrimary(next);
+  }, []);
+
+  const handleStudySecondaryChange = useCallback((next: TranslationCode) => {
+    hasCustomStudyTranslations.current = true;
+    setStudySecondary(next);
+  }, []);
 
   const { messages, sendMessage, regenerate, stop, status, error, rateLimitWarning } = useNativeChat();
 
@@ -97,11 +101,19 @@ function ChatInner({
   const [isAtBottom, setIsAtBottom] = useState(true);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const isProgrammaticScroll = useRef(false);
-  const programmaticScrollTimer = useRef<NodeJS.Timeout | null>(null);
+  const programmaticScrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const submitScrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     localStorage.setItem(TRANSLATION_STORAGE_KEY, selectedTranslation);
   }, [selectedTranslation]);
+
+  useEffect(() => {
+    return () => {
+      if (programmaticScrollTimer.current) clearTimeout(programmaticScrollTimer.current);
+      if (submitScrollTimer.current) clearTimeout(submitScrollTimer.current);
+    };
+  }, []);
 
   const setProgrammaticScroll = useCallback(() => {
     isProgrammaticScroll.current = true;
@@ -120,7 +132,7 @@ function ChatInner({
       }
       scrollRef.current.scrollTo({
         top: scrollRef.current.scrollHeight,
-        behavior: smooth ? 'smooth' : 'auto',
+        behavior: smooth ? 'smooth' : 'instant',
       });
     }
   }, [setProgrammaticScroll]);
@@ -164,18 +176,12 @@ function ChatInner({
   }, [messages, isLoading, scrollToBottom]);
 
   useEffect(() => {
-    if (messages.length > 0) {
-      scrollToBottom();
-    }
-  }, [messages.length, scrollToBottom]);
-
-  useEffect(() => {
     const handleResize = () => handleScroll();
-    window.addEventListener('resize', handleResize);
+    window.addEventListener('resize', handleResize, { passive: true });
     return () => window.removeEventListener('resize', handleResize);
   }, [handleScroll]);
 
-  const handleTranslationChange = useCallback((newTranslation: string) => {
+  const handleTranslationChange = useCallback((newTranslation: TranslationCode) => {
     setSelectedTranslation(newTranslation);
   }, []);
 
@@ -185,14 +191,11 @@ function ChatInner({
 
     shouldAutoScroll.current = true;
     setIsAtBottom(true);
+    setInput('');
+    if (submitScrollTimer.current) clearTimeout(submitScrollTimer.current);
+    submitScrollTimer.current = setTimeout(() => scrollToBottom(true), 50);
 
-    try {
-      await sendMessage(trimmed, selectedTranslation);
-      setInput('');
-      setTimeout(() => scrollToBottom(true), 50);
-    } catch (err) {
-      console.error('Failed to send message:', err);
-    }
+    await sendMessage(trimmed, selectedTranslation);
   }, [isLoading, scrollToBottom, selectedTranslation, sendMessage]);
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -205,16 +208,13 @@ function ChatInner({
     void regenerate(selectedTranslation);
   }, [regenerate, selectedTranslation]);
 
-  // Auto-grow the composer up to its max height and keep scroll anchored if at bottom.
+  // Auto-grow the composer up to its max height.
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = 'auto';
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
-    if (shouldAutoScroll.current && messages.length > 0) {
-      scrollToBottom();
-    }
-  }, [input, messages.length, scrollToBottom]);
+  }, [input]);
 
   const lastMessage = messages[messages.length - 1];
   const lastAssistantText = lastMessage?.role === 'assistant' ? getAssistantText(lastMessage) : '';
@@ -259,7 +259,13 @@ function ChatInner({
               disabled={isLoading}
             />
 
-            <button type="button" className="button button--ghost button--icon chat-theme-toggle" onClick={toggleDarkMode}>
+            <button
+              type="button"
+              className="button button--ghost button--icon"
+              onClick={toggleDarkMode}
+              title="Toggle dark mode"
+              aria-label="Toggle dark mode"
+            >
               {isDarkMode ? <Icon name="sun" /> : <Icon name="moon" />}
             </button>
           </div>
@@ -427,7 +433,7 @@ function ChatInner({
       </div>
 
       {/* Desktop (≥1024px): side-by-side split view */}
-      {study.isOpen && study.target && (
+      {isDesktopLayout && study.isOpen && study.target && (
         <aside
           aria-label="Side-by-side study pane"
           className="study-desktop"
@@ -437,8 +443,8 @@ function ChatInner({
               target={study.target}
               primary={studyPrimary}
               secondary={studySecondary}
-              onPrimaryChange={setStudyPrimary}
-              onSecondaryChange={setStudySecondary}
+              onPrimaryChange={handleStudyPrimaryChange}
+              onSecondaryChange={handleStudySecondaryChange}
               onClose={study.closeStudy}
               onNavigateChapter={study.navigateChapter}
               onFocusPericope={study.focusPericope}
@@ -449,7 +455,7 @@ function ChatInner({
       </div>
 
       {/* Mobile / tablet (<1024px): slide-out drawer */}
-      {study.isOpen && study.target && (
+      {!isDesktopLayout && study.isOpen && study.target && (
         <div className="study-mobile">
           <div
             aria-hidden="true"
@@ -466,8 +472,8 @@ function ChatInner({
               target={study.target}
               primary={studyPrimary}
               secondary={studySecondary}
-              onPrimaryChange={setStudyPrimary}
-              onSecondaryChange={setStudySecondary}
+              onPrimaryChange={handleStudyPrimaryChange}
+              onSecondaryChange={handleStudySecondaryChange}
               onClose={study.closeStudy}
               onNavigateChapter={study.navigateChapter}
               onFocusPericope={study.focusPericope}

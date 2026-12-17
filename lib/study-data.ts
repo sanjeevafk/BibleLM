@@ -46,8 +46,10 @@ type CompactChapterFile = {
 
 const indexCache: { translations?: Record<string, Record<string, string>> } = {};
 let indexInFlight: Promise<Record<string, Record<string, string>>> | null = null;
-const bookCache = new Map<string, TranslationBook | null>();
+const bookCache = new Map<string, TranslationBook>();
+const bookInFlight = new Map<string, Promise<TranslationBook | null>>();
 const interlinearCache = new Map<string, Record<string, StudyToken[]>>();
+const interlinearInFlight = new Map<string, Promise<Record<string, StudyToken[]>>>();
 let strongsCache: Record<string, {
   transliteration?: string;
   short_definition?: string;
@@ -61,7 +63,9 @@ export function clearStudyDataCache(): void {
   delete indexCache.translations;
   indexInFlight = null;
   bookCache.clear();
+  bookInFlight.clear();
   interlinearCache.clear();
+  interlinearInFlight.clear();
   strongsCache = null;
   strongsInFlight = null;
 }
@@ -99,18 +103,28 @@ async function getTranslationsIndex(): Promise<Record<string, Record<string, str
 
 async function getTranslationBook(translation: string, book: string): Promise<TranslationBook | null> {
   const key = `${normalizeTranslation(translation)}:${book.toUpperCase()}`;
-  if (bookCache.has(key)) return bookCache.get(key) ?? null;
-  const index = await getTranslationsIndex();
-  const file = index[normalizeTranslation(translation)]?.[book.toUpperCase()];
-  if (!file || file.includes('..')) {
-    bookCache.set(key, null);
-    return null;
-  }
-  const data = await fetchJsonOrNull<TranslationBook>(
-    `/data/translations/${encodeURIComponent(file)}`
-  );
-  bookCache.set(key, data);
-  return data;
+  const cached = bookCache.get(key);
+  if (cached) return cached;
+  const pending = bookInFlight.get(key);
+  if (pending) return pending;
+
+  const loader = (async () => {
+    const index = await getTranslationsIndex();
+    const file = index[normalizeTranslation(translation)]?.[book.toUpperCase()];
+    if (!file || file.includes('..')) {
+      return null;
+    }
+    const data = await fetchJsonOrNull<TranslationBook>(
+      `/data/translations/${encodeURIComponent(file)}`
+    );
+    if (data) bookCache.set(key, data);
+    return data;
+  })().finally(() => {
+    bookInFlight.delete(key);
+  });
+
+  bookInFlight.set(key, loader);
+  return loader;
 }
 
 /** Chapter texts for one translation; null when unavailable. */
@@ -134,25 +148,35 @@ export async function getInterlinearChapter(
   const key = `${book.toUpperCase()}-${chapter}`;
   const cached = interlinearCache.get(key);
   if (cached) return cached;
-  const file = await fetchJsonOrNull<CompactChapterFile>(
-    `/data/interlinear/${encodeURIComponent(key)}.json`
-  );
-  const result: Record<string, StudyToken[]> = {};
-  for (const [verse, tokens] of Object.entries(file?.verses ?? {})) {
-    if (!Array.isArray(tokens)) continue;
-    const mapped: StudyToken[] = [];
-    for (const token of tokens) {
-      if (!token?.w || !token?.s) continue;
-      const out: StudyToken = { w: token.w, strongs: token.s };
-      if (token.tr) out.transliteration = token.tr;
-      if (token.g) out.gloss = token.g;
-      if (token.m) out.morph = token.m;
-      mapped.push(out);
+  const pending = interlinearInFlight.get(key);
+  if (pending) return pending;
+
+  const loader = (async () => {
+    const file = await fetchJsonOrNull<CompactChapterFile>(
+      `/data/interlinear/${encodeURIComponent(key)}.json`
+    );
+    const result: Record<string, StudyToken[]> = {};
+    for (const [verse, tokens] of Object.entries(file?.verses ?? {})) {
+      if (!Array.isArray(tokens)) continue;
+      const mapped: StudyToken[] = [];
+      for (const token of tokens) {
+        if (!token?.w || !token?.s) continue;
+        const out: StudyToken = { w: token.w, strongs: token.s };
+        if (token.tr) out.transliteration = token.tr;
+        if (token.g) out.gloss = token.g;
+        if (token.m) out.morph = token.m;
+        mapped.push(out);
+      }
+      if (mapped.length > 0) result[verse] = mapped;
     }
-    if (mapped.length > 0) result[verse] = mapped;
-  }
-  interlinearCache.set(key, result);
-  return result;
+    if (file) interlinearCache.set(key, result);
+    return result;
+  })().finally(() => {
+    interlinearInFlight.delete(key);
+  });
+
+  interlinearInFlight.set(key, loader);
+  return loader;
 }
 
 /** Strong's dictionary entry; null when unknown. Dictionary loads once, lazily. */
@@ -168,14 +192,14 @@ export async function getStrongsEntry(id: string): Promise<{
   if (!strongsCache) {
     if (!strongsInFlight) {
       strongsInFlight = (async () => {
-        strongsCache =
-          (await fetchJsonOrNull<Record<string, {
-            transliteration?: string;
-            short_definition?: string;
-            definition?: string;
-            lexeme?: string;
-            pronunciation?: string;
-          }>>('/data/strongs-dict.json')) ?? {};
+        const fetched = await fetchJsonOrNull<Record<string, {
+          transliteration?: string;
+          short_definition?: string;
+          definition?: string;
+          lexeme?: string;
+          pronunciation?: string;
+        }>>('/data/strongs-dict.json');
+        if (fetched) strongsCache = fetched;
       })().finally(() => {
         strongsInFlight = null;
       });
@@ -185,14 +209,34 @@ export async function getStrongsEntry(id: string): Promise<{
   return strongsCache?.[normalized] ?? null;
 }
 
-/** Pericopes bundled with the client (16KB) — no fetch needed. */
+const allPericopes = ((Array.isArray(rawPericopes) ? rawPericopes : []) as StudyPericope[])
+  .slice()
+  .sort((a, b) => a.startVerse - b.startVerse);
+
+const pericopesByBook = new Map<string, StudyPericope[]>();
+const pericopesByChapter = new Map<string, StudyPericope[]>();
+for (const p of allPericopes) {
+  const bookKey = p.book.toUpperCase();
+  const byBook = pericopesByBook.get(bookKey) ?? [];
+  byBook.push(p);
+  pericopesByBook.set(bookKey, byBook);
+
+  const chKey = `${bookKey}:${p.chapter}`;
+  const byChapter = pericopesByChapter.get(chKey) ?? [];
+  byChapter.push(p);
+  pericopesByChapter.set(chKey, byChapter);
+}
+
+/** Pericopes bundled with the client (16KB) — O(1) indexed by book/chapter. */
 export function getPericopes(book?: string, chapter?: number): StudyPericope[] {
-  const items = (Array.isArray(rawPericopes) ? rawPericopes : []) as StudyPericope[];
-  return items
-    .filter((p) => {
-      if (book && p.book !== book.toUpperCase()) return false;
-      if (chapter !== undefined && p.chapter !== chapter) return false;
-      return true;
-    })
-    .sort((a, b) => a.startVerse - b.startVerse);
+  if (book && chapter !== undefined) {
+    return pericopesByChapter.get(`${book.toUpperCase()}:${chapter}`) ?? [];
+  }
+  if (book) {
+    return pericopesByBook.get(book.toUpperCase()) ?? [];
+  }
+  if (chapter !== undefined) {
+    return allPericopes.filter((p) => p.chapter === chapter);
+  }
+  return allPericopes;
 }

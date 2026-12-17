@@ -180,6 +180,9 @@ async function loadLayer<T>(bookRaw: string, layer: keyof IndexEntry): Promise<T
     try {
       const filePath = path.join(DATA_DIR, file);
       if (typeof fs.existsSync === 'function' && !fs.existsSync(filePath)) {
+        const cached = bookCache.get(book) || {};
+        (cached as Record<keyof IndexEntry, MorphBook | InterlinearBook | OpenGntClauseBook | null>)[layer] = null;
+        bookCache.set(book, cached);
         return null;
       }
       const raw = await fs.promises.readFile(filePath);
@@ -232,41 +235,6 @@ export async function getOpenGNTLayers(reference: string): Promise<OpenGntVerseL
     return verseLayersCache.get(cacheKey) ?? null;
   }
 
-  // Turso-first: compact interlinear rows uploaded for edge parity. Clause
-  // metadata is not uploaded (display-only); clauses stay undefined here.
-  try {
-    const pool = getDbPool();
-    if (pool) {
-      const res = await pool.query<{ tokens?: unknown }>(
-        'SELECT tokens FROM interlinear_nt WHERE verse_id = ?',
-        [cacheKey]
-      );
-      const raw = res.rows[0]?.tokens;
-      if (typeof raw === 'string') {
-        const tokens = decodeInterlinearTokens(JSON.parse(raw));
-        if (tokens && tokens.length > 0) {
-          const layers: OpenGntVerseLayers = {
-            morphology: tokens.map((t) => ({
-              w: t.w,
-              s: t.s,
-              ...(t.m ? { r: t.m } : {}),
-              ...(t.tr ? { l: t.tr } : {}),
-            })),
-            interlinear: tokens.map((t) => ({ w: t.w, ...(t.g ? { i: t.g } : {}) })),
-          };
-          if (verseLayersCache.size >= MAX_CACHED_VERSE_LAYERS) {
-            const firstKey = verseLayersCache.keys().next().value;
-            if (firstKey !== undefined) verseLayersCache.delete(firstKey);
-          }
-          verseLayersCache.set(cacheKey, layers);
-          return layers;
-        }
-      }
-    }
-  } catch {
-    // Fall through to the local dataset below.
-  }
-
   const existingInFlight = verseInFlight.get(cacheKey);
   if (existingInFlight) {
     return existingInFlight;
@@ -274,6 +242,41 @@ export async function getOpenGNTLayers(reference: string): Promise<OpenGntVerseL
 
   const fetcher = (async () => {
     try {
+      // Turso-first: compact interlinear rows uploaded for edge parity. Clause
+      // metadata is not uploaded (display-only); clauses stay undefined here.
+      try {
+        const pool = getDbPool();
+        if (pool) {
+          const res = await pool.query<{ tokens?: unknown }>(
+            'SELECT tokens FROM interlinear_nt WHERE verse_id = ?',
+            [cacheKey]
+          );
+          const raw = res.rows[0]?.tokens;
+          if (typeof raw === 'string') {
+            const tokens = decodeInterlinearTokens(JSON.parse(raw));
+            if (tokens && tokens.length > 0) {
+              const layers: OpenGntVerseLayers = {
+                morphology: tokens.map((t) => ({
+                  w: t.w,
+                  s: t.s,
+                  ...(t.m ? { r: t.m } : {}),
+                  ...(t.tr ? { l: t.tr } : {}),
+                })),
+                interlinear: tokens.map((t) => ({ w: t.w, ...(t.g ? { i: t.g } : {}) })),
+              };
+              if (verseLayersCache.size >= MAX_CACHED_VERSE_LAYERS) {
+                const firstKey = verseLayersCache.keys().next().value;
+                if (firstKey !== undefined) verseLayersCache.delete(firstKey);
+              }
+              verseLayersCache.set(cacheKey, layers);
+              return layers;
+            }
+          }
+        }
+      } catch {
+        // Fall through to the local dataset below.
+      }
+
       const [morph, interlinear, clause] = await Promise.all([
         loadLayer<MorphBook>(book, 'morph'),
         loadLayer<InterlinearBook>(book, 'interlinear'),

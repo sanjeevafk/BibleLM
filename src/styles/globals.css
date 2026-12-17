@@ -16,6 +16,7 @@
   color-scheme: light;
   --font-geist-sans: "Geist Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-geist-mono: "Geist Mono", monospace;
+  --font-serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
   
   /* Scholarly Warm Paper & Ink Neutral Ramp */
   --background: 40 18% 98%;      /* #fcfbf9 */
@@ -120,7 +121,7 @@ svg {
 
 /* Scripture Typography - Upright Archival Serif, Readable & Calm */
 .bible-verse {
-  font-family: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+  font-family: var(--font-serif);
   font-size: 1.05rem;
   line-height: 1.65;
   font-style: normal;
@@ -399,7 +400,7 @@ button:disabled {
 
 .home-title {
   margin: 0;
-  font-family: ui-serif, Georgia, Cambria, serif;
+  font-family: var(--font-serif);
   font-size: clamp(2.5rem, 5vw, 3.75rem);
   font-weight: 600;
   line-height: 1.1;
@@ -518,7 +519,7 @@ button:disabled {
 }
 
 .hero-preview-verse {
-  font-family: ui-serif, Georgia, serif;
+  font-family: var(--font-serif);
   font-size: 1.125rem;
   line-height: 1.6;
   color: hsl(var(--foreground));
@@ -586,7 +587,7 @@ button:disabled {
 
 .home-section h2 {
   margin: 0;
-  font-family: ui-serif, Georgia, serif;
+  font-family: var(--font-serif);
   font-size: clamp(1.5rem, 3vw, 2rem);
   font-weight: 600;
   color: hsl(var(--foreground));
@@ -883,7 +884,7 @@ button:disabled {
   position: absolute;
   inset: -1rem;
   border-radius: 50%;
-  background: radial-gradient(circle, hsl(38 75% 50% / 0.4) 0%, transparent 70%);
+  background: radial-gradient(circle, hsl(var(--accent) / 0.4) 0%, transparent 70%);
   filter: blur(14px);
   pointer-events: none;
 }
@@ -902,7 +903,7 @@ button:disabled {
 
 .chat-welcome-title {
   margin: 0;
-  font-family: ui-serif, Georgia, Cambria, serif;
+  font-family: var(--font-serif);
   font-size: clamp(2.5rem, 6vw, 3.25rem);
   font-weight: 600;
   letter-spacing: -0.015em;
@@ -1049,7 +1050,7 @@ button:disabled {
 }
 
 .chat-composer-inner {
-  width: min(100%, 740px);
+  width: min(100%, 720px);
   margin-inline: auto;
 }
 
@@ -1281,7 +1282,7 @@ button:disabled {
   align-items: center;
   gap: 0.5rem;
   color: hsl(var(--foreground));
-  font-family: ui-serif, Georgia, serif;
+  font-family: var(--font-serif);
   font-size: 0.9375rem;
   font-weight: 600;
 }
@@ -1318,6 +1319,10 @@ button:disabled {
   font-size: 0.75rem;
 }
 
+.citation-study-label {
+  display: none;
+}
+
 .citation-quote {
   margin: 0;
   font-size: 1.0625rem;
@@ -1330,24 +1335,8 @@ button:disabled {
   padding: 0.375rem 1.25rem 1.25rem;
 }
 
-.citation-accordion {
+.citation-content .accordion__item {
   margin-top: 0.25rem;
-  border-top: 1px solid hsl(var(--border));
-}
-
-.citation-accordion__trigger {
-  padding: 0.625rem 0;
-  color: hsl(var(--muted-foreground));
-  font-size: 0.75rem;
-  font-weight: 500;
-}
-
-.citation-accordion__trigger:hover {
-  color: hsl(var(--foreground));
-}
-
-.citation-accordion__content {
-  padding: 0.25rem 0 0.5rem;
 }
 
 .citation-analysis {
@@ -1431,7 +1420,7 @@ button:disabled {
 
 .peshitta-text {
   margin: 0;
-  font-family: ui-serif, Georgia, serif;
+  font-family: var(--font-serif);
   font-size: 1.0625rem;
   line-height: 1.65;
 }
@@ -1470,7 +1459,7 @@ button:disabled {
   border-left: 2px solid hsl(var(--accent));
   background: hsl(var(--secondary));
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-  font-family: ui-serif, Georgia, serif;
+  font-family: var(--font-serif);
 }
 
 .markdown-content ul,
@@ -1539,41 +1528,30 @@ button:disabled {
   margin: 1rem 0;
 }
 
-.original-word-button {
-  padding: 0 0.2rem;
+.original-word-button,
+.interlinear-word {
   border: 0;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: hsl(var(--foreground));
-  font-weight: 600;
   text-decoration: underline dotted;
   text-underline-offset: 4px;
   cursor: pointer;
-  border-radius: var(--radius-sm);
 }
 
-.original-word-button:hover {
-  background: hsl(var(--secondary));
+.original-word-button {
+  padding: 0 0.2rem;
+  font-weight: 600;
 }
 
 .interlinear-word {
   padding: 0.1rem 0.25rem;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: hsl(var(--foreground));
   font-weight: 500;
-  text-decoration: underline dotted;
-  text-underline-offset: 4px;
-  cursor: pointer;
 }
 
+.original-word-button:hover,
 .interlinear-word:hover {
   background: hsl(var(--secondary));
-}
-
-.interlinear-word:focus-visible {
-  outline: 2px solid hsl(var(--ring));
-  outline-offset: 2px;
 }
 
 .popover__content[popover]:not(:popover-open) {
@@ -1703,7 +1681,7 @@ button:disabled {
 }
 
 .study-pane__title strong {
-  font-family: ui-serif, Georgia, serif;
+  font-family: var(--font-serif);
   font-size: 1rem;
   font-weight: 600;
 }
@@ -1727,7 +1705,8 @@ button:disabled {
   color: hsl(var(--muted-foreground));
 }
 
-.study-pane__options select {
+.study-pane__options select,
+.study-translation-select {
   max-width: 6.5rem;
   padding: 0.25rem 0.5rem;
   border: 1px solid hsl(var(--border));
@@ -1750,10 +1729,10 @@ button:disabled {
   background: transparent;
   color: hsl(var(--muted-foreground));
   font-size: 0.6875rem;
+  cursor: pointer;
 }
 
 .study-toggle[aria-checked="true"] {
-  border-color: hsl(var(--border));
   background: hsl(var(--secondary));
   color: hsl(var(--foreground));
 }
@@ -1779,16 +1758,6 @@ button:disabled {
 .study-icon-button svg {
   width: 1rem;
   height: 1rem;
-}
-
-.study-translation-select {
-  max-width: 6.5rem;
-  padding: 0.25rem 0.5rem;
-  border: 1px solid hsl(var(--border));
-  border-radius: var(--radius-sm);
-  background: hsl(var(--card));
-  color: hsl(var(--foreground));
-  font-size: 0.75rem;
 }
 
 .study-pane__body {
@@ -1833,35 +1802,7 @@ button:disabled {
   padding-bottom: 0.25rem;
 }
 
-.study-map button {
-  display: flex;
-  min-width: 2.75rem;
-  min-height: 3rem;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0.125rem;
-  overflow: hidden;
-  padding: 0.375rem 0.5rem;
-  border: 1px solid hsl(var(--border));
-  border-radius: var(--radius-sm);
-  background: hsl(var(--secondary));
-  color: hsl(var(--muted-foreground));
-  text-align: left;
-  cursor: pointer;
-}
-
-.study-map button[data-kind="pericope"] {
-  border-color: hsl(var(--border));
-  background: hsl(var(--secondary));
-  color: hsl(var(--foreground));
-}
-
-.study-map button[aria-pressed="true"] {
-  outline: 1px solid hsl(var(--primary));
-  background: hsl(var(--border));
-}
-
-.study-map button span:first-child {
+.study-map__segment span:first-child {
   overflow: hidden;
   font-size: 0.6875rem;
   font-weight: 600;
@@ -1869,7 +1810,7 @@ button:disabled {
   white-space: nowrap;
 }
 
-.study-map button span:last-child {
+.study-map__segment span:last-child {
   font-size: 0.625rem;
   font-family: var(--font-geist-mono);
   opacity: 0.8;
@@ -2048,9 +1989,6 @@ button:disabled {
     padding-block: 0.875rem;
   }
   .message-bubble {
-    max-width: 85%;
-  }
-  .message-bubble--assistant {
     max-width: 85%;
   }
   .study-pane__content {

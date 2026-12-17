@@ -6,8 +6,11 @@
  * no I/O, no side-effects, fully testable.
  */
 
-import { buildContextPrompt, SYSTEM_PROMPT, stripTagLikeSequences } from '../../lib/prompts';
+import { buildBudgetedContextPrompt, SYSTEM_PROMPT, stripTagLikeSequences } from '../../lib/prompts';
 import type { VerseContext } from '../../lib/bible-fetch';
+
+const NULL_BYTE_RE = /\0/g;
+const SYS_INSTRUCTION_RE = /system\s+instruction\s*:/gi;
 
 export type HistoryMessage = {
   role: 'system' | 'assistant' | 'user';
@@ -18,20 +21,20 @@ export type HistoryMessage = {
  * Builds the retrieval-grounded context prompt and separates out the raw
  * context portion (used for cache storage).
  *
- * @returns `{ finalPrompt, context }` where `context` is the prompt
- *   without the system prefix — stored alongside cache entries.
+ * @returns `{ finalPrompt, context, includedVerses }` where `context` is the prompt
+ *   without the system prefix and `includedVerses` are the budgeted verses.
  */
 export function buildRetrievalPrompt(
   query: string,
   verses: VerseContext[],
   translation: string,
   options?: { allowGeneralKnowledge?: boolean }
-): { finalPrompt: string; context: string } {
-  const finalPrompt = buildContextPrompt(query, verses, translation, options);
+): { finalPrompt: string; context: string; includedVerses: VerseContext[] } {
+  const { prompt: finalPrompt, includedVerses } = buildBudgetedContextPrompt(query, verses, translation, options);
   const context = finalPrompt.startsWith(SYSTEM_PROMPT)
     ? finalPrompt.slice(SYSTEM_PROMPT.length).trim()
     : finalPrompt;
-  return { finalPrompt, context };
+  return { finalPrompt, context, includedVerses };
 }
 
 /**
@@ -58,7 +61,7 @@ export function appendConversationHistory(
  * smuggling, and control chars before interpolating into the prompt.
  */
 export function sanitizeHistoryContent(content: string): string {
-  let out = content.replace(/\0/g, '');
+  let out = content.replace(NULL_BYTE_RE, '');
   // Remove any tag resembling <user_query>, <conversation_history>,
   // <system_instruction>, <reference>, <text>, etc. (case-insensitive,
   // optional slash/whitespace) to prevent closing the history block.
@@ -67,6 +70,6 @@ export function sanitizeHistoryContent(content: string): string {
   out = stripTagLikeSequences(out);
   // Neutralize "SYSTEM INSTRUCTION:" smuggling anywhere in user content
   // (line-start or inline) so it cannot pose as a directive block.
-  out = out.replace(/system\s+instruction\s*:/gi, 'system-instruction:');
+  out = out.replace(SYS_INSTRUCTION_RE, 'system-instruction:');
   return out;
 }

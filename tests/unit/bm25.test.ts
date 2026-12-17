@@ -112,34 +112,42 @@ describe('BM25Engine', () => {
     });
 
     it('does not apply phrase boost for short queries (≤5 chars)', async () => {
-      const engine = await buildEngine(
-        [
-          { id: 'A', text: 'God so loved' },
-          { id: 'B', text: 'God is sovereign' },
-        ],
-        { phraseBoost: 5.0 }
-      );
-      // Short query: phrase boost should be skipped, no error
-      expect(() => engine.search('God', 10)).not.toThrow();
+      const docs = [
+        { id: 'A', text: 'God so loved' },
+        { id: 'B', text: 'God is sovereign' },
+      ];
+      const boosted = await buildEngine(docs, { phraseBoost: 5.0 });
+      const unboosted = await buildEngine(docs, { phraseBoost: 1.0 });
+      // Short query (3 chars <= 5): scores must be identical regardless of phraseBoost
+      expect(boosted.search('God', 10)).toEqual(unboosted.search('God', 10));
     });
   });
 
   describe('Top-100 phrase boost guard (CPU spike prevention)', () => {
-    it('does not crash when the match set exceeds 100 documents', async () => {
-      // Build a corpus of 200 documents all containing the word "God"
-      const largeCorpus = Array.from({ length: 200 }, (_, i) => ({
-        id: `DOC${i}`,
-        text: `God is present in verse number ${i}`,
-      }));
-      const engine = await buildEngine(largeCorpus);
+    it('does not boost documents beyond the top 100 lexical hits', async () => {
+      // Every TOP{i} doc is very short and contains all query tokens ("god", "is", "love")
+      // so all 110 rank ahead of OUTSIDE_100 (which has long padding).
+      const filler = 'alpha beta gamma delta epsilon '.repeat(20);
+      const largeCorpus = [
+        ...Array.from({ length: 110 }, (_, i) => ({
+          id: `TOP${i}`,
+          text: 'god love',
+        })),
+        {
+          id: 'OUTSIDE_100',
+          text: `${filler} god is love`,
+        },
+      ];
+      const boosted = await buildEngine(largeCorpus, { phraseBoost: 10.0 });
+      const unboosted = await buildEngine(largeCorpus, { phraseBoost: 1.0 });
 
-      // Should complete without blocking / crashing
-      const results = engine.search('God is present in verse', 200);
-      expect(results.length).toBeGreaterThan(0);
-      // Confirm descending order
-      for (let i = 1; i < results.length; i++) {
-        expect(results[i - 1].score).toBeGreaterThanOrEqual(results[i].score);
-      }
+      const boostedResults = boosted.search('god love', 150);
+      const unboostedResults = unboosted.search('god love', 150);
+      const boostedIdx = boostedResults.findIndex((r) => r.doc.id === 'OUTSIDE_100');
+      expect(boostedIdx).toBeGreaterThanOrEqual(100);
+      expect(boostedResults[boostedIdx]?.score).toBe(
+        unboostedResults.find((r) => r.doc.id === 'OUTSIDE_100')?.score,
+      );
     });
   });
 

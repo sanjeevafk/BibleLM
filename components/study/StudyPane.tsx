@@ -1,11 +1,13 @@
 import React from 'react';
 import { Icon } from '@/components/Icon';
+import { SUPPORTED_TRANSLATION_CODES, type TranslationCode } from '@/components/TranslationSelect';
 import { PericopeMap } from './PericopeMap';
 import { ParallelVerseGrid } from './ParallelVerseGrid';
 import {
   fetchStudyChapter,
   prefetchAdjacentChapters,
   type StudyChapter,
+  type StudyPericope,
 } from '@/lib/study-api';
 import {
   chapterCount,
@@ -14,26 +16,28 @@ import {
   type StudyVerseRef,
 } from '@/lib/study-utils';
 
-export const STUDY_TRANSLATIONS = ['BSB', 'KJV', 'WEB', 'ASV', 'NHEB'] as const;
+export const STUDY_TRANSLATIONS = SUPPORTED_TRANSLATION_CODES;
+
+type StudyChapterState =
+  | { status: 'loading' }
+  | { status: 'error'; message: string }
+  | { status: 'ready'; chapter: StudyChapter };
 
 type StudyPaneProps = {
   target: StudyVerseRef & { pericopeId?: string };
-  primary: string;
-  secondary: string;
-  onPrimaryChange: (value: string) => void;
-  onSecondaryChange: (value: string) => void;
+  primary: TranslationCode;
+  secondary: TranslationCode;
+  onPrimaryChange: (value: TranslationCode) => void;
+  onSecondaryChange: (value: TranslationCode) => void;
   onClose: () => void;
   onNavigateChapter: (delta: -1 | 1) => void;
   onFocusPericope: (pericopeId: string | undefined, startVerse?: number, endVerse?: number) => void;
 };
 
-function scrollToVerse(verse: number): void {
-  if (typeof document === 'undefined') return;
-  // Both the desktop split view and the mobile drawer can be mounted at
-  // once (one CSS-hidden), so pick the visible row.
-  const candidates = Array.from(document.querySelectorAll(`[data-verse="${verse}"]`));
-  const visible = candidates.find((el) => (el as HTMLElement).offsetParent !== null) ?? candidates[0];
-  visible?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+function scrollToVerseInContainer(container: HTMLElement | null, verse: number): void {
+  if (!container) return;
+  const targetEl = container.querySelector<HTMLElement>(`[data-verse="${verse}"]`);
+  targetEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 /**
@@ -51,30 +55,37 @@ export function StudyPane({
   onNavigateChapter,
   onFocusPericope,
 }: StudyPaneProps) {
-  const [chapter, setChapter] = React.useState<StudyChapter | null>(null);
-  const [loading, setLoading] = React.useState(true);
-  const [loadError, setLoadError] = React.useState<string | null>(null);
+  const [chapterState, setChapterState] = React.useState<StudyChapterState>({ status: 'loading' });
   const [showSecondary, setShowSecondary] = React.useState(true);
   const [showInterlinear, setShowInterlinear] = React.useState(true);
   const scrollerRef = React.useRef<HTMLDivElement>(null);
+  const pericopeTimerRef = React.useRef<number | null>(null);
 
   const { book, chapter: chapterNum, verse, endVerse, pericopeId } = target;
   const maxChapter = chapterCount(book);
+  const loading = chapterState.status === 'loading';
+  const chapter = chapterState.status === 'ready' ? chapterState.chapter : null;
+
+  React.useEffect(() => {
+    return () => {
+      if (pericopeTimerRef.current !== null) window.clearTimeout(pericopeTimerRef.current);
+    };
+  }, []);
 
   React.useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setLoadError(null);
+    setChapterState({ status: 'loading' });
     void fetchStudyChapter(book, chapterNum, primary, secondary).then((result) => {
       if (cancelled) return;
       if (!result) {
-        setChapter(null);
-        setLoadError(`Could not load ${book} ${chapterNum}. Check your connection and try again.`);
+        setChapterState({
+          status: 'error',
+          message: `Could not load ${book} ${chapterNum}. Check your connection and try again.`,
+        });
       } else {
-        setChapter(result);
+        setChapterState({ status: 'ready', chapter: result });
         prefetchAdjacentChapters(book, chapterNum, primary, secondary, maxChapter || chapterNum + 1);
       }
-      setLoading(false);
     });
     return () => {
       cancelled = true;
@@ -92,10 +103,10 @@ export function StudyPane({
 
   // Scroll the focused citation into view once chapter text arrives.
   React.useEffect(() => {
-    if (!chapter || loading) return;
-    const timer = window.setTimeout(() => scrollToVerse(verse), 120);
+    if (!chapter) return;
+    const timer = window.setTimeout(() => scrollToVerseInContainer(scrollerRef.current, verse), 120);
     return () => window.clearTimeout(timer);
-  }, [chapter, loading, verse, chapterNum, book]);
+  }, [chapter, verse, chapterNum, book]);
 
   // Escape closes the pane; arrow keys move chapters when focus is in header.
   React.useEffect(() => {
@@ -108,6 +119,18 @@ export function StudyPane({
     document.addEventListener('keydown', handleKey);
     return () => document.removeEventListener('keydown', handleKey);
   }, [onClose]);
+
+  const handleSelectPericope = React.useCallback((p: StudyPericope | null) => {
+    if (!p) {
+      onFocusPericope(undefined);
+      return;
+    }
+    onFocusPericope(p.id, p.startVerse, p.endVerse);
+    if (pericopeTimerRef.current !== null) window.clearTimeout(pericopeTimerRef.current);
+    pericopeTimerRef.current = window.setTimeout(() => {
+      scrollToVerseInContainer(scrollerRef.current, p.startVerse);
+    }, 60);
+  }, [onFocusPericope]);
 
   const canPrev = chapterNum > 1;
   const canNext = maxChapter === 0 || chapterNum < maxChapter;
@@ -165,7 +188,7 @@ export function StudyPane({
             <span>Primary</span>
             <select
               value={primary}
-              onChange={(e) => onPrimaryChange(e.target.value)}
+              onChange={(e) => onPrimaryChange(e.target.value as TranslationCode)}
               aria-label="Primary translation"
               className="study-translation-select"
             >
@@ -178,7 +201,7 @@ export function StudyPane({
             <span>Compare</span>
             <select
               value={secondary}
-              onChange={(e) => onSecondaryChange(e.target.value)}
+              onChange={(e) => onSecondaryChange(e.target.value as TranslationCode)}
               aria-label="Comparison translation"
               className="study-translation-select"
             >
@@ -215,35 +238,28 @@ export function StudyPane({
 
       {/* Body */}
       <div ref={scrollerRef} className="study-pane__body">
-        {loading ? (
+        {chapterState.status === 'loading' ? (
           <div className="study-loading" role="status">
             <Icon name="loader" className="icon-spin" />
             Loading {book} {chapterNum}…
           </div>
-        ) : loadError || !chapter ? (
+        ) : chapterState.status === 'error' ? (
           <div className="study-error">
-            {loadError ?? 'Chapter unavailable.'}
+            {chapterState.message}
           </div>
         ) : (
           <div className="study-pane__content">
             <PericopeMap
-              pericopes={chapter.pericopes}
-              totalVerses={chapter.verseCount}
+              pericopes={chapterState.chapter.pericopes}
+              totalVerses={chapterState.chapter.verseCount}
               activePericopeId={activePericope?.id}
               focusVerse={verse}
-              onSelectPericope={(p) => {
-                if (!p) {
-                  onFocusPericope(undefined);
-                  return;
-                }
-                onFocusPericope(p.id, p.startVerse, p.endVerse);
-                window.setTimeout(() => scrollToVerse(p.startVerse), 60);
-              }}
+              onSelectPericope={handleSelectPericope}
             />
             <ParallelVerseGrid
-              verses={chapter.verses}
-              primaryLabel={chapter.primary}
-              secondaryLabel={chapter.secondary}
+              verses={chapterState.chapter.verses}
+              primaryLabel={chapterState.chapter.primary}
+              secondaryLabel={chapterState.chapter.secondary}
               showSecondary={showSecondary}
               showInterlinear={showInterlinear}
               focusVerse={verse}

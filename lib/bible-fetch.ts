@@ -104,6 +104,7 @@ export async function fetchExternalWithTimeoutBudget(
         return response;
       }
 
+      await response.body?.cancel().catch(() => {});
       lastResponse = response;
     } catch (error) {
       lastError = error;
@@ -157,6 +158,8 @@ export async function fetchTranslations() {
   ];
 }
 
+const NEWLINE_RE = /\n/g;
+
 // Format: /api/{translation}/{book}/{chapter}.json
 export async function fetchVerseHelloAO(
   translation: string,
@@ -184,8 +187,17 @@ export async function fetchVerseHelloAO(
     const end = endVerse || startVerse;
     
     for (const item of data.chapter.content) {
-      if (item.type === 'verse' && item.number >= startVerse && item.number <= end) {
-        const verseText = item.content.map((c: unknown) => typeof c === 'string' ? c : '').join('').trim();
+      if (item.type === 'verse' && item.number >= startVerse && item.number <= end && Array.isArray(item.content)) {
+        const verseText = item.content
+          .map((c: unknown) => {
+            if (typeof c === 'string') return c;
+            if (c && typeof c === 'object' && 'text' in c && typeof (c as { text?: unknown }).text === 'string') {
+              return (c as { text: string }).text;
+            }
+            return '';
+          })
+          .join('')
+          .trim();
         text += verseText + ' ';
       }
     }
@@ -211,7 +223,7 @@ export async function fetchVerseFallback(reference: string, translation: string 
     );
     if (!res?.ok) return null;
     const data = await res.json();
-    return data.text ? data.text.trim().replace(/\n/g, ' ') : null;
+    return data.text ? data.text.trim().replace(NEWLINE_RE, ' ') : null;
   } catch (error) {
     console.error('Fallback fetch error:', error);
     return null;

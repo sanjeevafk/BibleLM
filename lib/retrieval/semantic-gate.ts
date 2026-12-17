@@ -6,6 +6,7 @@
  */
 
 import { embedQuery } from './semantic';
+import type { WorkersAiBinding } from './reranker';
 
 // ---------------------------------------------------------------------------
 // Constants (mirrored from pipeline.ts to avoid coupling)
@@ -77,7 +78,8 @@ export function clearTopicEmbeddingCache(): void {
  */
 export async function detectMatchedTopics(
   normalizedQuery: string,
-  topics: TopicDatasetItem[]
+  topics: TopicDatasetItem[],
+  aiBinding?: WorkersAiBinding | null
 ): Promise<Set<string>> {
   if (!topics || topics.length === 0) return new Set();
 
@@ -102,16 +104,21 @@ export async function detectMatchedTopics(
   }
 
   // --- Stage 2: Embedding similarity fallback ---
-  const queryEmbedding = await embedQuery(normalizedQuery);
+  const queryEmbedding = await embedQuery(normalizedQuery, aiBinding);
   if (!queryEmbedding) return new Set();
 
   if (!topicEmbeddingCachePromise) {
     topicEmbeddingCachePromise = (async () => {
       try {
         const cache = new Map<string, number[]>();
-        for (const topic of topics) {
-          const embedding = await embedQuery(`${topic.label}. ${topic.synonyms.slice(0, 4).join(', ')}`);
-          if (embedding && embedding.length > 0) cache.set(topic.id, embedding);
+        const results = await Promise.all(
+          topics.map(async (topic) => {
+            const embedding = await embedQuery(`${topic.label}. ${topic.synonyms.slice(0, 4).join(', ')}`, aiBinding);
+            return { id: topic.id, embedding };
+          })
+        );
+        for (const { id, embedding } of results) {
+          if (embedding && embedding.length > 0) cache.set(id, embedding);
         }
         return cache;
       } catch (err) {

@@ -17,6 +17,7 @@ export const FALLBACK_STOPWORDS = new Set([
 
 const NON_ALPHANUMERIC_WHITESPACE_RE = /[^a-z0-9\s]/g;
 const WHITESPACE_SPLIT_RE = /\s+/;
+const WHITESPACE_COLLAPSE_RE = /\s+/g;
 const PARSE_REF_KEY_RE = /^([A-Z0-9]{3})\s+(\d+):(\d+)/i;
 const PARSE_REF_RANGE_RE = /^([1-3]?[A-Z]{2,3})\s+(\d+):(\d+)(?:[-–](\d+))?$/i;
 const ESCAPE_LIKE_RE = /[\\%_]/g;
@@ -149,10 +150,11 @@ export function groupSequentialVerses(verses: VerseContext[]): VerseContext[] {
     if (canMerge) {
       currentRef.verseEnd = parsed.verseEnd;
       current.reference = `${currentRef.book} ${currentRef.chapter}:${currentRef.verseStart}-${currentRef.verseEnd}`;
-      current.text = `${current.text} ${verse.text}`.replace(/\s+/g, ' ').trim();
+      current.text = `${current.text} ${verse.text}`.replace(WHITESPACE_COLLAPSE_RE, ' ').trim();
       current.original = [...(current.original || []), ...(verse.original || [])];
       current.openHebrew = mergeLayerText(current.openHebrew, verse.openHebrew);
       current.openGnt = mergeLayerText(current.openGnt, verse.openGnt);
+      current.peshitta = mergeLayerText(current.peshitta, verse.peshitta);
     } else {
       pushCurrent();
       current = { ...verse, original: verse.original ? [...verse.original] : [] };

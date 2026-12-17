@@ -1,3 +1,5 @@
+import { BOOK_CODE_TO_NAME } from './prompts';
+
 export type QueryDomain = 'messianic' | 'covenants' | 'eschatology' | 'typology' | 'general';
 export type QueryIntent = 'DIRECT_REFERENCE' | 'VERSE_EXPLANATION' | 'TOPICAL_QUERY';
 
@@ -165,34 +167,48 @@ const WHITESPACE_COLLAPSE_RE = /\s+/g;
 const QUOTED_PHRASE_RE = /"([^"]+)"/g;
 const DOUBLE_QUOTE_RE = /"/g;
 
+const NON_ALNUM_CLEAN_RE = /[^a-z0-9_:\- ]/g;
+const WHITESPACE_SPLIT_RE = /\s+/;
+const WORD_CHAR_RE = /[a-z0-9_]/;
+
 const BOOK_NORMALIZATION_RULES: Array<{ pattern: RegExp; replacement: string }> = [
-  { pattern: /\bjn\b/gi, replacement: 'John' },
-  { pattern: /\bjhn\b/gi, replacement: 'John' },
-  { pattern: /\bgen(?=\d|\s)/gi, replacement: 'Genesis ' },
-  { pattern: /\bge(?=\d|\s)/gi, replacement: 'Genesis ' },
-  { pattern: /\bex(?=\d|\s)/gi, replacement: 'Exodus ' },
-  { pattern: /\bexo(?=\d|\s)/gi, replacement: 'Exodus ' },
-  { pattern: /\brom(?=\d|\s)/gi, replacement: 'Romans ' },
-  { pattern: /\bpsalm(?=\d|\s)/gi, replacement: 'Psalms ' },
-  { pattern: /\bps(?=\d|\s)/gi, replacement: 'Psalms ' },
-  { pattern: /\bpsa(?=\d|\s)/gi, replacement: 'Psalms ' },
-  { pattern: /\b1\s*cor\b/gi, replacement: '1 Corinthians' },
-  { pattern: /\b2\s*cor\b/gi, replacement: '2 Corinthians' },
-  { pattern: /\b1\s*thess\b/gi, replacement: '1 Thessalonians' },
-  { pattern: /\b2\s*thess\b/gi, replacement: '2 Thessalonians' },
+  { pattern: /\bjn(?=\s*\d)/gi, replacement: 'John ' },
+  { pattern: /\bjhn(?=\s*\d)/gi, replacement: 'John ' },
+  { pattern: /\bgen(?=\s*\d)/gi, replacement: 'Genesis ' },
+  { pattern: /\bge(?=\s*\d)/gi, replacement: 'Genesis ' },
+  { pattern: /\bex(?=\s*\d)/gi, replacement: 'Exodus ' },
+  { pattern: /\bexo(?=\s*\d)/gi, replacement: 'Exodus ' },
+  { pattern: /\brom(?=\s*\d)/gi, replacement: 'Romans ' },
+  { pattern: /\bpsalm(?=\s*\d)/gi, replacement: 'Psalms ' },
+  { pattern: /\bps(?=\s*\d)/gi, replacement: 'Psalms ' },
+  { pattern: /\bpsa(?=\s*\d)/gi, replacement: 'Psalms ' },
+  { pattern: /\b1\s*cor(?=\s*\d)/gi, replacement: '1 Corinthians ' },
+  { pattern: /\b2\s*cor(?=\s*\d)/gi, replacement: '2 Corinthians ' },
+  { pattern: /\b1\s*thess(?=\s*\d)/gi, replacement: '1 Thessalonians ' },
+  { pattern: /\b2\s*thess(?=\s*\d)/gi, replacement: '2 Thessalonians ' },
 ];
 
 const DIRECT_REFERENCE_BOOK_PATTERN = Array.from(
-  new Set(BOOK_NORMALIZATION_RULES.map((rule) => rule.replacement.trim().toLowerCase()))
+  new Set([
+    ...Object.values(BOOK_CODE_TO_NAME),
+    ...Object.keys(BOOK_CODE_TO_NAME),
+    'Song of Solomon',
+    'Psalm',
+  ])
 )
-  .map((book) => book.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  .sort((a, b) => b.length - a.length)
+  .map((book) => book.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\ /g, '\\s+'))
   .join('|');
 
 const DIRECT_REFERENCE_REGEX = new RegExp(
-  `\\b(?:${DIRECT_REFERENCE_BOOK_PATTERN})\\s+\\d+(?::\\d+)?\\b`,
+  `\\b(?:${DIRECT_REFERENCE_BOOK_PATTERN})\\s+\\d+(?::\\d+(?:\\s*-\\s*\\d+)?)?\\b`,
   'i'
 );
 const EXPLANATION_CUE_REGEX = /\b(?:mean|means|meaning|explain|explains|understand|context)\b/i;
+
+function isWordChar(char: string): boolean {
+  return WORD_CHAR_RE.test(char);
+}
 
 function matchesKeyword(query: string, keyword: string): boolean {
   const normalized = query.toLowerCase();
@@ -207,7 +223,6 @@ function matchesKeyword(query: string, keyword: string): boolean {
   const beforeChar = index > 0 ? normalized[index - 1] : ' ';
   const afterChar = index + lowerKeyword.length < normalized.length ? normalized[index + lowerKeyword.length] : ' ';
 
-  const isWordChar = (char: string) => /[a-z0-9_]/.test(char);
   return !isWordChar(beforeChar) && !isWordChar(afterChar);
 }
 
@@ -255,10 +270,11 @@ function detectNegationHints(query: string): NegationHint[] {
 function safeReplaceAllCaseInsensitive(str: string, search: string, replacement: string): string {
   if (!search) return str;
   let result = '';
+  const strLower = str.toLowerCase();
   const searchLower = search.toLowerCase();
   let i = 0;
   while (true) {
-    const nextIdx = str.toLowerCase().indexOf(searchLower, i);
+    const nextIdx = strLower.indexOf(searchLower, i);
     if (nextIdx === -1) {
       result += str.slice(i);
       break;
@@ -281,8 +297,8 @@ function cleanupLowValueTokens(query: string, preservedPhrases: string[]): strin
 
   return protectedQuery
     .toLowerCase()
-    .replace(/[^a-z0-9_:\- ]/g, ' ')
-    .split(/\s+/)
+    .replace(NON_ALNUM_CLEAN_RE, ' ')
+    .split(WHITESPACE_SPLIT_RE)
     .map((token) => token.trim())
     .filter(Boolean)
     .map((token) => placeholderMap.get(token) || token)
@@ -417,16 +433,22 @@ export function decomposeQuery(query: string): string[] {
   const lower = normalized.toLowerCase();
 
   let target = normalized;
+  let hasComparisonPrefix = false;
   if (lower.startsWith('compare ')) {
     target = normalized.slice(8).trim();
+    hasComparisonPrefix = true;
   } else if (lower.startsWith('what is the difference between ')) {
     target = normalized.slice(31).trim();
+    hasComparisonPrefix = true;
   } else if (lower.startsWith('difference between ')) {
     target = normalized.slice(19).trim();
+    hasComparisonPrefix = true;
   }
 
   const targetLower = target.toLowerCase();
-  const delimiters = [' versus ', ' vs ', ' and ', ' with ', ' to '];
+  const delimiters = hasComparisonPrefix
+    ? [' versus ', ' vs ', ' and ', ' with ', ' to ']
+    : [' versus ', ' vs '];
 
   for (const delim of delimiters) {
     const idx = targetLower.indexOf(delim);

@@ -124,21 +124,26 @@ export class BM25Engine {
     const contentTokens = rawTokens.filter((t) => !BM25Engine.CONVERSATIONAL_STOP_WORDS.has(t));
     const queryTokens = contentTokens.length > 0 ? contentTokens : rawTokens;
 
+    if (this.avgDocLength <= 0 || this.totalDocs === 0) return [];
+
     const scores: Map<string, number> = new Map();
 
     if (this.rawState) {
       for (const term of queryTokens) {
-        const df = this.rawState.docFreqs[term];
+        const df = Object.hasOwn(this.rawState.docFreqs, term) ? this.rawState.docFreqs[term] : 0;
         if (!df) continue;
 
         // Smoothed IDF
         const idf = Math.log(((this.totalDocs - df + 0.5) / (df + 0.5)) + 1);
-        const docMap = this.rawState.termFreqs[term];
+        const docMap = Object.hasOwn(this.rawState.termFreqs, term) ? this.rawState.termFreqs[term] : undefined;
         if (!docMap) continue;
 
         for (const docId in docMap) {
+          if (!Object.hasOwn(docMap, docId)) continue;
           const tf = docMap[docId];
-          const dl = this.rawState.docLengths[docId] ?? this.avgDocLength;
+          const dl = Object.hasOwn(this.rawState.docLengths, docId)
+            ? this.rawState.docLengths[docId]
+            : this.avgDocLength;
 
           // BM25 Score formula
           const numerator = tf * (this.k1 + 1);
@@ -178,7 +183,7 @@ export class BM25Engine {
       .sort((a, b) => b.score - a.score);
 
     const normalizedQuery = normalizeForPhrase(query);
-    if (normalizedQuery.length > 5) { // Only boost longer queries
+    if (normalizedQuery.length > 5 && this.docs.size > 0) { // Only boost longer queries when texts exist
       // Apply phrase boost only to Top 100 candidates — not the full matched set
       const boostWindow = sortedCandidates.slice(0, PHRASE_BOOST_CANDIDATE_LIMIT);
       for (const candidate of boostWindow) {

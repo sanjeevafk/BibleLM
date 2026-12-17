@@ -22,9 +22,8 @@ export type NormalizedMessage = {
 
 export type ParsedChatRequest = {
   query: string;
-  requestedTranslation: string;
+  requestedTranslation: SupportedTranslation;
   modelHistory: NormalizedMessage[];
-  historyHash?: string;
   lastUserIndex: number;
 };
 
@@ -38,10 +37,12 @@ export type ChatRequestValidationResult =
   | { ok: false; error: ChatRequestValidationError };
 
 /** Normalises a translation string to one of the supported values, defaulting to BSB. */
-export function normalizeTranslation(input: string | null | undefined): string {
+export function normalizeTranslation(input: string | null | undefined): SupportedTranslation {
   if (!input) return 'BSB';
   const upper = String(input).trim().toUpperCase();
-  return (VALID_TRANSLATIONS as readonly string[]).includes(upper) ? upper : 'BSB';
+  return (VALID_TRANSLATIONS as readonly string[]).includes(upper)
+    ? (upper as SupportedTranslation)
+    : 'BSB';
 }
 
 /** Extracts a plain text string from a single raw message object. */
@@ -128,7 +129,11 @@ export function parseChatRequest(
       : queryTranslation || headerTranslation;
 
   const requestedTranslation = normalizeTranslation(rawTranslation);
-  let modelHistory = lastUserIndex > 0 ? normalizedMessages.slice(0, lastUserIndex) : [];
+  // Strip client-supplied `system` messages at the trust boundary so they never
+  // enter history hashes, classifier inputs, or LLM playback messages.
+  let modelHistory = lastUserIndex > 0
+    ? normalizedMessages.slice(0, lastUserIndex).filter((m) => m.role !== 'system')
+    : [];
 
   // Bound history: keep most recent messages and enforce total char budget.
   if (modelHistory.length > MAX_HISTORY_MESSAGES) {

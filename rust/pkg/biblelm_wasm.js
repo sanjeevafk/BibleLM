@@ -201,6 +201,7 @@ function wasm_scrub_citations(content, allowed_refs) {
         var ptr2 = ret[0];
         var len2 = ret[1];
         if (ret[3]) {
+            ptr2 = 0; len2 = 0;
             throw takeFromExternrefTable0(ret[2]);
         }
         deferred3_0 = ptr2;
@@ -211,6 +212,22 @@ function wasm_scrub_citations(content, allowed_refs) {
     }
 }
 exports.wasm_scrub_citations = wasm_scrub_citations;
+
+/**
+ * @param {string} content
+ * @param {any} allowed_refs
+ * @returns {any}
+ */
+function wasm_scrub_citations_with_report(content, allowed_refs) {
+    const ptr0 = passStringToWasm0(content, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.wasm_scrub_citations_with_report(ptr0, len0, allowed_refs);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return takeFromExternrefTable0(ret[0]);
+}
+exports.wasm_scrub_citations_with_report = wasm_scrub_citations_with_report;
 
 /**
  * @param {string} query

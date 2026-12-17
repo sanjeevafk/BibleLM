@@ -132,18 +132,29 @@ export function verseCount(book: string, chapter: number): number {
   return counts[chapter - 1];
 }
 
+const STUDY_BOOK_ALIASES: Record<string, string> = {
+  GENESIS: 'GEN', EXODUS: 'EXO', LEVITICUS: 'LEV', NUMBERS: 'NUM', DEUTERONOMY: 'DEU',
+  JOSHUA: 'JOS', JUDGES: 'JDG', RUTH: 'RUT', '1SAMUEL': '1SA', '2SAMUEL': '2SA',
+  '1KINGS': '1KI', '2KINGS': '2KI', '1CHRONICLES': '1CH', '2CHRONICLES': '2CH',
+  EZRA: 'EZR', NEHEMIAH: 'NEH', ESTHER: 'EST', JOB: 'JOB', PSALM: 'PSA', PSALMS: 'PSA', PS: 'PSA',
+  PROVERBS: 'PRO', ECCLESIASTES: 'ECC', SONG: 'SNG', SONGOFSONGS: 'SNG', SONGOFSOLOMON: 'SNG',
+  ISAIAH: 'ISA', JEREMIAH: 'JER', LAMENTATIONS: 'LAM', EZEKIEL: 'EZK', DANIEL: 'DAN',
+  HOSEA: 'HOS', JOEL: 'JOL', AMOS: 'AMO', OBADIAH: 'OBA', JONAH: 'JON', MICAH: 'MIC',
+  NAHUM: 'NAM', HABAKKUK: 'HAB', ZEPHANIAH: 'ZEP', HAGGAI: 'HAG', ZECHARIAH: 'ZEC', MALACHI: 'MAL',
+  MATTHEW: 'MAT', MATT: 'MAT', MARK: 'MRK', MAR: 'MRK', LUKE: 'LUK', JOHN: 'JHN', JOH: 'JHN', JN: 'JHN',
+  ACTS: 'ACT', ROMANS: 'ROM', '1CORINTHIANS': '1CO', '2CORINTHIANS': '2CO',
+  GALATIANS: 'GAL', EPHESIANS: 'EPH', PHILIPPIANS: 'PHP', PHIL: 'PHP', COLOSSIANS: 'COL',
+  '1THESSALONIANS': '1TH', '2THESSALONIANS': '2TH', '1TIMOTHY': '1TI', '2TIMOTHY': '2TI',
+  TITUS: 'TIT', PHILEMON: 'PHM', HEBREWS: 'HEB', JAMES: 'JAS', JAM: 'JAS',
+  '1PETER': '1PE', '2PETER': '2PE', '1JOHN': '1JN', '2JOHN': '2JN', '3JOHN': '3JN',
+  JUDE: 'JUD', REVELATION: 'REV',
+};
+
 function normalizeBookToken(token: string): string | null {
   const cleaned = token.trim().replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
   if (!cleaned) return null;
   if (KNOWN_BOOKS.has(cleaned)) return cleaned;
-  // Allow dotted "LUK" style and common Johannine shorthands.
-  const aliases: Record<string, string> = {
-    JN: 'JHN', JOH: 'JHN', JOHN: 'JHN',
-    MAR: 'MRK', MARK: 'MRK', MATT: 'MAT', MATTHEW: 'MAT',
-    LUKE: 'LUK', PS: 'PSA', PSALM: 'PSA', PSALMS: 'PSA',
-    SONG: 'SNG', PHIL: 'PHP', JAM: 'JAS',
-  };
-  const mapped = aliases[cleaned];
+  const mapped = STUDY_BOOK_ALIASES[cleaned];
   return mapped && KNOWN_BOOKS.has(mapped) ? mapped : null;
 }
 
@@ -270,8 +281,10 @@ export function buildPericopeSegments<T extends PericopeLike>(
   };
 
   for (const p of ordered) {
-    const start = Math.max(1, Math.min(p.startVerse, totalVerses));
-    const end = Math.max(start, Math.min(p.endVerse, totalVerses));
+    const rawStart = Math.max(1, Math.min(p.startVerse, totalVerses));
+    const end = Math.max(rawStart, Math.min(p.endVerse, totalVerses));
+    if (end < cursor) continue; // Fully contained inside an earlier pericope
+    const start = Math.max(rawStart, cursor);
     if (start > cursor) pushGap(cursor, Math.min(start - 1, totalVerses));
     segments.push({
       pericope: p,

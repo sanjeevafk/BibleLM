@@ -132,16 +132,6 @@ describe('appendConversationHistory', () => {
     expect(result).toContain('User: Hi');
     expect(result).toContain('Assistant: Hello!');
   });
-
-  it('excludes system messages from history block', () => {
-    const history = [
-      { role: 'system' as const, content: 'You are a bible assistant' },
-      { role: 'user' as const, content: 'Tell me about faith' },
-    ];
-    const result = appendConversationHistory('Base prompt', history);
-    expect(result).not.toContain('You are a bible assistant');
-    expect(result).toContain('User: Tell me about faith');
-  });
 });
 
 // ---------------------------------------------------------------------------

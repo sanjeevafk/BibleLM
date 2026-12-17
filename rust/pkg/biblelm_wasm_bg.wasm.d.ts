@@ -16,6 +16,7 @@ export const wasm_lookup_strongs: (a: number, b: number) => [number, number, num
 export const wasm_parse_greek_morph: (a: number, b: number) => [number, number, number];
 export const wasm_parse_hebrew_morph: (a: number, b: number) => [number, number, number];
 export const wasm_scrub_citations: (a: number, b: number, c: any) => [number, number, number, number];
+export const wasm_scrub_citations_with_report: (a: number, b: number, c: any) => [number, number, number];
 export const wasm_search: (a: number, b: number, c: number) => [number, number, number];
 export const wasm_set_bm25_texts: (a: any) => [number, number, number];
 export const __wbindgen_malloc: (a: number, b: number) => number;

@@ -1,11 +1,17 @@
 import React from 'react';
-import { fetchStrongsDetail, type StudyToken } from '@/lib/study-api';
+import { decodeMorph } from '@/lib/morph-utils';
+import { fetchStrongsDetail, type StrongsDetail, type StudyToken } from '@/lib/study-api';
 import { useNativePopover } from '../useNativePopover';
 
 type InterlinearWordTooltipProps = {
   token: StudyToken;
   className?: string;
 };
+
+type TooltipDetailState =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'resolved'; detail: StrongsDetail | null };
 
 /**
  * InterlinearWordTooltip — interactive lexical tooltip over original-language
@@ -16,28 +22,38 @@ export const InterlinearWordTooltip = React.memo(function InterlinearWordTooltip
   token,
   className,
 }: InterlinearWordTooltipProps) {
-  const [detail, setDetail] = React.useState<{
-    short_definition?: string;
-    definition?: string;
-    transliteration?: string;
-    lexeme?: string;
-  } | null>(null);
-  const [loading, setLoading] = React.useState(false);
+  const [detailState, setDetailState] = React.useState<TooltipDetailState>({ status: 'idle' });
+  const isMountedRef = React.useRef(true);
   const isHebrew = token.strongs.toUpperCase().startsWith('H');
   const popoverId = React.useId();
   const { open, triggerRef, popoverRef, handleToggle } = useNativePopover();
 
-  const handleOpen = React.useCallback(() => {
-    if (detail || loading) return;
-    setLoading(true);
-    void fetchStrongsDetail(token.strongs).then((result) => {
-      setDetail(result);
-      setLoading(false);
-    });
-  }, [detail, loading, token.strongs]);
+  React.useEffect(() => {
+    isMountedRef.current = true;
+    return () => { isMountedRef.current = false; };
+  }, []);
 
+  React.useEffect(() => {
+    setDetailState({ status: 'idle' });
+  }, [token.strongs]);
+
+  const handleOpen = React.useCallback(() => {
+    if (detailState.status !== 'idle') return;
+    setDetailState({ status: 'loading' });
+    void fetchStrongsDetail(token.strongs)
+      .then((result) => {
+        if (isMountedRef.current) setDetailState({ status: 'resolved', detail: result });
+      })
+      .catch(() => {
+        if (isMountedRef.current) setDetailState({ status: 'resolved', detail: null });
+      });
+  }, [detailState.status, token.strongs]);
+
+  const detail = detailState.status === 'resolved' ? detailState.detail : null;
+  const loading = detailState.status === 'loading';
   const definition = detail?.short_definition || detail?.definition || token.gloss;
   const transliteration = detail?.transliteration || token.transliteration;
+  const decodedMorph = React.useMemo(() => (token.morph ? decodeMorph(token.morph) : null), [token.morph]);
 
   return (
     <>
@@ -50,7 +66,6 @@ export const InterlinearWordTooltip = React.memo(function InterlinearWordTooltip
         aria-controls={popoverId}
         dir={isHebrew ? 'rtl' : 'ltr'}
         onClick={handleOpen}
-        onMouseEnter={handleOpen}
         onFocus={handleOpen}
         aria-label={`${token.w}, ${token.strongs}${token.gloss ? `, meaning ${token.gloss}` : ''}`}
         className={`${isHebrew ? 'hebrew-text' : 'greek-text'} interlinear-word ${className ?? ''}`.trim()}
@@ -86,8 +101,11 @@ export const InterlinearWordTooltip = React.memo(function InterlinearWordTooltip
         )}
         {token.morph && (
           <div className="original-word-panel__section">
-            <div className="original-word-panel__label">Morphology</div>
+            <div className="original-word-panel__label">Morph</div>
             <div className="original-word-panel__code">{token.morph}</div>
+            {decodedMorph?.description && (
+              <div className="original-word-panel__description">{decodedMorph.description}</div>
+            )}
           </div>
         )}
         <div className="original-word-panel__section">

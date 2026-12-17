@@ -16,7 +16,7 @@ import {
   normalizeOriginalLanguageEntries,
   type StructuredChatResponse,
 } from '../../lib/verse-response';
-import { expandCitationReference, buildCitationWhitelist } from '../../lib/prompts';
+import { BOOK_CODE_TO_NAME, expandCitationReference, buildCitationWhitelist } from '../../lib/prompts';
 import { ENABLE_RETRIEVAL_DEBUG } from '../../lib/feature-flags';
 
 const DEBUG_LLM = ENABLE_RETRIEVAL_DEBUG;
@@ -48,29 +48,23 @@ const NORM_REF_2_RE = /^\s*[-*]?\s*Ref(?:erence)?\s*-\s*(.+)$/gim;
 const NORM_ORIG_HEADER_RE = /^\s*([-*]\s*)?\*\*Original (?:key words|language details):?\*\*\s*$/gim;
 const EXACT_ORIG_HEADER_RE = /^\*\*Original (?:key words|language details):\*\*$/i;
 const VERSE_QUOTE_START_RE = /^[-*]\s*["\u201c]/;
-const VERSE_BOLD_START_RE = /^[-*]\s*\*\*[A-Z0-9]{2,}\s+\d+:\d+/;
+const BOOK_ALT_FOR_RE = Array.from(
+  new Set([...Object.keys(BOOK_CODE_TO_NAME), ...Object.values(BOOK_CODE_TO_NAME), 'Song of Solomon'])
+)
+  .sort((a, b) => b.length - a.length)
+  .map((b) => b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\ /g, '\\s+'))
+  .join('|');
+
+const VERSE_BOLD_START_RE = new RegExp(`^[-*]\\s*\\*\\*(?:${BOOK_ALT_FOR_RE})\\s+\\d+:\\d+`, 'i');
 const TEXTUAL_CONCLUSION_RE = /^Textual conclusion/i;
 const LIST_ITEM_RE = /^[-*]\s+/;
 const MULTIPLE_NEWLINES_RE = /\n{3,}/g;
-const BOLD_CITATION_RE = /\*\*[A-Z0-9]{2,}\s+\d+:\d+(?:[-–]\d+)?/;
+const BOLD_CITATION_RE = new RegExp(`\\*\\*(?:${BOOK_ALT_FOR_RE})\\s+\\d+:\\d+(?:[-–]\\d+)?`, 'i');
 const ORIG_DETAILS_CHECK_RE = /\*\*Original (?:key words|language details):\*\*/i;
-const CITATION_EXTRACT_RE = /(?<![1-3]\s)\b(?:[1-3][A-Z]{2}|[A-Z]{2,3})\s+\d+:\d+(?:[-–]\d+)?\b/g;
-
-// ---------------------------------------------------------------------------
-// Fallback banner
-// ---------------------------------------------------------------------------
-
-export function ensureFallbackBanner(
-  content: string,
-  modelUsed: string,
-  fallbackUsed: boolean,
-  finalFallback: boolean
-): string {
-  if (!fallbackUsed || finalFallback) return content;
-  const banner = `Using fallback model: ${modelUsed} due to rate limits / availability`;
-  if (content.startsWith(banner)) return content;
-  return `${banner}\n\n${content}`;
-}
+const CITATION_EXTRACT_RE = new RegExp(
+  `\\b(?:${BOOK_ALT_FOR_RE})\\s+\\d+:\\d+(?:[-–]\\d+)?\\b`,
+  'gi'
+);
 
 // ---------------------------------------------------------------------------
 // Zero-LLM direct scripture response formatter
@@ -399,48 +393,15 @@ function wordDeltas(input: string): string[] {
 
 function createAdaptivePlaybackStream(
   chunks: Array<Record<string, unknown>>,
-  options: {
+  _options: {
     hasLiveChunks?: boolean;
-    burstRatio?: number;
-    pacedDelayMs?: number;
   } = {}
 ): ReadableStream<Record<string, unknown>> {
-  const {
-    hasLiveChunks = false,
-    burstRatio = 0.3,
-    pacedDelayMs = process.env.BENCHMARK_NO_PACING === '1' ? 0 : 1,
-  } = options;
-
   let index = 0;
-  if (hasLiveChunks || process.env.BENCHMARK_NO_PACING === '1') {
-    return new ReadableStream({
-      pull(controller) {
-        if (index < chunks.length) {
-          controller.enqueue(chunks[index++]);
-        } else {
-          controller.close();
-        }
-      },
-    });
-  }
-
-  const totalDeltas = chunks.filter((c) => c.type === 'text-delta').length;
-  const burstCutoff = Math.floor(totalDeltas * burstRatio);
-  let deltaCount = 0;
-
   return new ReadableStream({
-    async pull(controller) {
+    pull(controller) {
       if (index < chunks.length) {
-        const chunk = chunks[index++];
-        if (chunk.type === 'text-delta') {
-          deltaCount++;
-          // First 30% of text deltas (title, verses, lead paragraph) burst immediately (0ms).
-          // Remaining 70% stream smoothly at 1ms.
-          if (deltaCount > burstCutoff && pacedDelayMs > 0) {
-            await new Promise((resolve) => setTimeout(resolve, pacedDelayMs));
-          }
-        }
-        controller.enqueue(chunk);
+        controller.enqueue(chunks[index++]);
       } else {
         controller.close();
       }

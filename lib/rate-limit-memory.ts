@@ -30,6 +30,7 @@ type WindowEntry = {
   windowMs: number;
 };
 
+const MAX_RATE_LIMIT_KEYS = 10_000;
 const store = new Map<string, WindowEntry>();
 
 // Emit a one-time warning when this module is loaded in a serverless context
@@ -41,7 +42,8 @@ const isServerless =
   process.env.AWS_LAMBDA_FUNCTION_NAME ||
   process.env.FUNCTION_NAME ||  // Google Cloud Functions
   process.env.FUNCTION_TARGET ||  // Google Cloud Functions (newer)
-  typeof (globalThis as any).EdgeRuntime !== 'undefined';  // Cloudflare Workers
+  (typeof navigator !== 'undefined' && navigator.userAgent === 'Cloudflare-Workers') ||
+  typeof (globalThis as { EdgeRuntime?: unknown }).EdgeRuntime !== 'undefined';
 
 if (isServerless) {
   console.warn(
@@ -55,13 +57,24 @@ if (isServerless) {
 let lastCleanup = 0;
 const CLEANUP_INTERVAL = 5 * 60 * 1000; // 5 minutes
 
+function pruneExpiredTimestamps(timestamps: number[], windowMs: number, now: number): void {
+  const cutoff = now - windowMs;
+  let expiredCount = 0;
+  while (expiredCount < timestamps.length && timestamps[expiredCount] <= cutoff) {
+    expiredCount += 1;
+  }
+  if (expiredCount > 0) {
+    timestamps.splice(0, expiredCount);
+  }
+}
+
 function performCleanup(): void {
   const now = Date.now();
   if (now - lastCleanup < CLEANUP_INTERVAL) return;
   lastCleanup = now;
 
   for (const [key, entry] of store.entries()) {
-    entry.timestamps = entry.timestamps.filter((ts) => now - ts < entry.windowMs);
+    pruneExpiredTimestamps(entry.timestamps, entry.windowMs, now);
     if (entry.timestamps.length === 0) {
       store.delete(key);
     }
@@ -87,15 +100,25 @@ export function inMemoryRateLimit(
 
   let entry = store.get(key);
   if (!entry) {
+    if (store.size >= MAX_RATE_LIMIT_KEYS) {
+      const oldestKey = store.keys().next().value;
+      if (oldestKey !== undefined) {
+        store.delete(oldestKey);
+      }
+    }
     entry = { timestamps: [], windowMs };
+    store.set(key, entry);
+  } else {
+    // Refresh insertion order for bounded LRU eviction.
+    store.delete(key);
     store.set(key, entry);
   }
 
   // Update window if it changed
   entry.windowMs = windowMs;
 
-  // Prune timestamps outside the sliding window
-  entry.timestamps = entry.timestamps.filter((ts) => now - ts < windowMs);
+  // Prune timestamps outside the sliding window in-place (timestamps are monotonic)
+  pruneExpiredTimestamps(entry.timestamps, windowMs, now);
 
   // Record this request
   entry.timestamps.push(now);

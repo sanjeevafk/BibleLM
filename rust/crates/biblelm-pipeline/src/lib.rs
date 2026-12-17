@@ -30,30 +30,42 @@ pub fn fuse_lexical_semantic_rrf(
     semantic: &[String],
     rrf_k: f64,
 ) -> Vec<RrfHit> {
-    let mut semantic_rank_map = std::collections::HashMap::with_capacity(semantic.len());
-    for (i, id) in semantic.iter().enumerate() {
-        semantic_rank_map.insert(id.as_str(), (i + 1) as f64);
+    let mut lexical_rank_map = std::collections::HashMap::with_capacity(lexical.len());
+    for (i, id) in lexical.iter().enumerate() {
+        lexical_rank_map.entry(id.trim().to_uppercase()).or_insert((i + 1) as f64);
     }
 
-    let mut fused: Vec<RrfHit> = lexical
-        .iter()
-        .enumerate()
-        .map(|(i, id)| {
-            let lexical_rank = (i + 1) as f64;
-            let lexical_contrib = 1.0 / (rrf_k + lexical_rank);
-            let semantic_contrib = match semantic_rank_map.get(id.as_str()) {
-                Some(&sem_rank) => 1.0 / (rrf_k + sem_rank),
-                None => 0.0,
-            };
+    let mut semantic_rank_map = std::collections::HashMap::with_capacity(semantic.len());
+    for (i, id) in semantic.iter().enumerate() {
+        semantic_rank_map.entry(id.trim().to_uppercase()).or_insert((i + 1) as f64);
+    }
+
+    let mut all_ids: Vec<String> = Vec::with_capacity(lexical_rank_map.len() + semantic_rank_map.len());
+    let mut seen = HashSet::with_capacity(lexical_rank_map.len() + semantic_rank_map.len());
+    for id in lexical.iter().chain(semantic.iter()) {
+        let key = id.trim().to_uppercase();
+        if seen.insert(key.clone()) {
+            all_ids.push(key);
+        }
+    }
+
+    let mut fused: Vec<RrfHit> = all_ids
+        .into_iter()
+        .map(|key| {
+            let lex_contrib = lexical_rank_map
+                .get(&key)
+                .map_or(0.0, |&rank| 1.0 / (rrf_k + rank));
+            let sem_contrib = semantic_rank_map
+                .get(&key)
+                .map_or(0.0, |&rank| 1.0 / (rrf_k + rank));
             RrfHit {
-                verse_id: id.clone(),
-                score: lexical_contrib + semantic_contrib,
+                verse_id: key,
+                score: lex_contrib + sem_contrib,
             }
         })
         .collect();
 
-    // Stable sort descending by score
-    fused.sort_by(|a, b| b.score.total_cmp(&a.score));
+    fused.sort_by(|a, b| b.score.total_cmp(&a.score).then_with(|| a.verse_id.cmp(&b.verse_id)));
     fused
 }
 
@@ -99,9 +111,23 @@ pub fn fuse_multi_rrf(lists: &[&[String]], rrf_k: f64) -> Vec<RrfHit> {
 fn citation_regex() -> &'static Regex {
     static REGEX: OnceLock<Regex> = OnceLock::new();
     REGEX.get_or_init(|| {
-        Regex::new(
-            r"\b(?:[1-3][A-Za-z]{2,3}|[A-Za-z]{2,3}|[1-3]\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*|[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)\s+\d+:\d+(?:[-–]\d+)?\b"
-        ).expect("valid citation regex")
+        let mut names_and_codes: Vec<&str> = biblelm_types::BookCode::all()
+            .into_iter()
+            .flat_map(|b| [b.name(), b.code()])
+            .collect();
+        names_and_codes.push("Song of Solomon");
+        names_and_codes.push("Psalm");
+        names_and_codes.sort_by(|a, b| b.len().cmp(&a.len()));
+        names_and_codes.dedup();
+        let book_alts: Vec<String> = names_and_codes
+            .into_iter()
+            .map(|name| regex::escape(name).replace("\\ ", "\\s+"))
+            .collect();
+        let pattern = format!(
+            r"(?i)\b(?:{})\s+\d+:\d+(?:[-–]\d+)?\b",
+            book_alts.join("|")
+        );
+        Regex::new(&pattern).expect("valid citation regex")
     })
 }
 
@@ -127,8 +153,8 @@ pub fn normalize_citation_token(citation: &str) -> String {
 
 pub fn expand_citation_reference(reference: &str) -> String {
     let trimmed = reference.trim();
-    if let Some((book_raw, rest)) = trimmed.split_once(char::is_whitespace) {
-        if let Some(book) = normalize_book(book_raw) {
+    if let Some((book_raw, rest)) = trimmed.rsplit_once(char::is_whitespace) {
+        if let Some(book) = normalize_book(book_raw.trim()) {
             return format!("{} {}", book.name(), rest.trim());
         }
     }
@@ -173,6 +199,7 @@ fn strip_bracketed_citation_segments(
     citation: &str,
     opening: char,
     closing: char,
+    whitelist: &HashSet<String>,
 ) -> String {
     if citation.is_empty() {
         return content.to_string();
@@ -204,11 +231,12 @@ fn strip_bracketed_citation_segments(
 
         if let (Some(open_idx), Some(close_idx)) = (opening_index, closing_index) {
             let segment = &result[open_idx + 1..close_idx];
-            if segment.contains(citation) {
-                let mut new_res = String::with_capacity(result.len());
-                new_res.push_str(&result[..open_idx]);
-                new_res.push_str(&result[close_idx + closing.len_utf8()..]);
-                result = new_res;
+            let has_valid_citation = !whitelist.is_empty()
+                && extract_citations(segment)
+                    .into_iter()
+                    .any(|c| is_allowed_citation(&c, whitelist));
+            if segment.contains(citation) && !has_valid_citation {
+                result.replace_range(open_idx..close_idx + closing.len_utf8(), "");
                 search_start = open_idx;
                 continue;
             }
@@ -217,6 +245,67 @@ fn strip_bracketed_citation_segments(
     }
 
     result
+}
+
+fn remove_citation_with_boundaries(content: &str, citation: &str) -> String {
+    if citation.is_empty() {
+        return content.to_string();
+    }
+    let mut out = String::with_capacity(content.len());
+    let mut rest = content;
+    while let Some(idx) = rest.find(citation) {
+        let before_ok = idx == 0
+            || !rest[..idx]
+                .chars()
+                .next_back()
+                .is_some_and(|c| c.is_ascii_alphanumeric());
+        let after_idx = idx + citation.len();
+        let after_ok = after_idx == rest.len()
+            || !rest[after_idx..]
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_digit() || c == ':');
+        if before_ok && after_ok {
+            out.push_str(&rest[..idx]);
+            rest = &rest[after_idx..];
+        } else {
+            out.push_str(&rest[..after_idx]);
+            rest = &rest[after_idx..];
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn cleanup_post_scrub(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    let mut prev_space = false;
+    let mut consecutive_newlines = 0;
+
+    for c in value.chars() {
+        if c == '\n' {
+            consecutive_newlines += 1;
+            prev_space = false;
+            if consecutive_newlines <= 2 {
+                out.push('\n');
+            }
+        } else if c == ' ' || c == '\t' {
+            consecutive_newlines = 0;
+            if !prev_space {
+                out.push(' ');
+                prev_space = true;
+            }
+        } else {
+            consecutive_newlines = 0;
+            prev_space = false;
+            if matches!(c, ',' | '.' | ';' | ':' | '!' | '?') && out.ends_with(' ') {
+                out.pop();
+            }
+            out.push(c);
+        }
+    }
+
+    out.trim().to_string()
 }
 
 fn strip_empty_citation_delimiters(content: &str) -> String {
@@ -230,51 +319,6 @@ fn strip_empty_citation_delimiters(content: &str) -> String {
                 changed = true;
             }
         }
-    }
-    result
-}
-
-fn collapse_repeated_spaces_per_line(value: &str) -> String {
-    let mut result = String::with_capacity(value.len());
-    let mut prev_was_space = false;
-    for c in value.chars() {
-        if c == ' ' || c == '\t' {
-            if !prev_was_space {
-                result.push(' ');
-                prev_was_space = true;
-            }
-        } else {
-            result.push(c);
-            prev_was_space = false;
-        }
-    }
-    result
-}
-
-fn collapse_blank_lines(value: &str) -> String {
-    let mut result = String::with_capacity(value.len());
-    let mut consecutive_newlines = 0;
-    for c in value.chars() {
-        if c == '\n' {
-            consecutive_newlines += 1;
-            if consecutive_newlines <= 2 {
-                result.push(c);
-            }
-        } else {
-            consecutive_newlines = 0;
-            result.push(c);
-        }
-    }
-    result
-}
-
-fn remove_space_before_citation_punctuation(value: &str) -> String {
-    let mut result = String::with_capacity(value.len());
-    for c in value.chars() {
-        if matches!(c, ',' | '.' | ';' | ':' | '!' | '?') && result.ends_with(' ') {
-            result.pop();
-        }
-        result.push(c);
     }
     result
 }
@@ -332,17 +376,13 @@ pub fn scrub_invalid_citations(content: &str, allowed_references: &[&str]) -> St
 
     let mut sanitized = content.to_string();
     for citation in &invalid_citations {
-        sanitized = strip_bracketed_citation_segments(&sanitized, citation, '(', ')');
-        sanitized = strip_bracketed_citation_segments(&sanitized, citation, '[', ']');
-        sanitized = sanitized.replace(citation, "");
+        sanitized = strip_bracketed_citation_segments(&sanitized, citation, '(', ')', &whitelist);
+        sanitized = strip_bracketed_citation_segments(&sanitized, citation, '[', ']', &whitelist);
+        sanitized = remove_citation_with_boundaries(&sanitized, citation);
     }
 
     sanitized = strip_empty_citation_delimiters(&sanitized);
-    sanitized = collapse_repeated_spaces_per_line(&sanitized);
-    sanitized = collapse_blank_lines(&sanitized);
-    sanitized = remove_space_before_citation_punctuation(&sanitized).trim().to_string();
-
-    sanitized
+    cleanup_post_scrub(&sanitized)
 }
 
 #[cfg(test)]
@@ -433,5 +473,30 @@ mod tests {
         assert_eq!(invalid, vec!["MAT 5:3".to_string()]);
         assert!(find_invalid_citations(input, &["JHN 3:16", "MAT 5:3"]).is_empty());
         assert!(find_invalid_citations("No citations.", &[]).is_empty());
+    }
+
+    #[test]
+    fn boundary_and_mixed_bracket_scrubbing_is_safe() {
+        let boundary = scrub_invalid_citations("Compare GEN 1:10 with GEN 1:1.", &["GEN 1:10"]);
+        assert!(boundary.contains("GEN 1:10"));
+        assert!(!boundary.contains("GEN 1:1."));
+
+        let mixed = scrub_invalid_citations("(see John 3:16 and Romans 8:28)", &["JHN 3:16"]);
+        assert!(mixed.contains("John 3:16"));
+        assert!(!mixed.contains("Romans 8:28"));
+        assert!(mixed.starts_with('(') && mixed.ends_with(')'));
+
+        let song = scrub_invalid_citations("Song of Songs 1:1 is poetic.", &["SNG 1:1"]);
+        assert!(song.contains("Song of Songs 1:1"));
+    }
+
+    #[test]
+    fn rrf_union_preserves_semantic_only_candidates() {
+        let lexical = vec!["GEN 1:1".to_string()];
+        let semantic = vec!["JHN 3:16".to_string()];
+        let fused = fuse_lexical_semantic_rrf(&lexical, &semantic, 60.0);
+        let ids: Vec<&str> = fused.iter().map(|r| r.verse_id.as_str()).collect();
+        assert!(ids.contains(&"GEN 1:1"));
+        assert!(ids.contains(&"JHN 3:16"));
     }
 }

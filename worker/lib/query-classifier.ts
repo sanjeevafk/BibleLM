@@ -1,5 +1,6 @@
 import { generateText } from 'ai';
-import { createGroq } from '@ai-sdk/groq';
+import { getGroqClient } from '../../lib/llm-fallback';
+import { stripTagLikeSequences } from '../../lib/prompts';
 
 export type ChatCategory = 'CONVERSATIONAL' | 'OFF_TOPIC' | 'BIBLICAL';
 
@@ -8,25 +9,25 @@ export interface ClassificationResult {
   searchQuery: string;
 }
 
-const STRIP_PROMPT_TAGS_RE = /<\/?\s*(user_query|conversation_history)\s*>/gi;
+const VALID_CATEGORIES = new Set<string>(['CONVERSATIONAL', 'OFF_TOPIC', 'BIBLICAL']);
+const STRIP_PROMPT_TAGS_RE = /<\/?\s*(user_query|conversation_history)\s*\/?\s*>/gi;
 const JSON_CODE_BLOCK_PREFIX_RE = /^```json\s*/;
 const CODE_BLOCK_SUFFIX_RE = /```$/;
 const JSON_CATEGORY_RE = /"category"\s*:\s*"([^"]+)"/i;
 const JSON_SEARCH_QUERY_RE = /"searchQuery"\s*:\s*"([^"]+)"/i;
 
-let cachedGroqClient: ReturnType<typeof createGroq> | null = null;
-let cachedGroqApiKey: string | null = null;
+function normalizeCategory(raw: unknown): ChatCategory {
+  if (typeof raw !== 'string') return 'BIBLICAL';
+  const upper = raw.trim().toUpperCase();
+  return VALID_CATEGORIES.has(upper) ? (upper as ChatCategory) : 'BIBLICAL';
+}
 
-function getGroqClient(apiKey: string): ReturnType<typeof createGroq> {
-  if (!cachedGroqClient || cachedGroqApiKey !== apiKey) {
-    cachedGroqClient = createGroq({ apiKey });
-    cachedGroqApiKey = apiKey;
-  }
-  return cachedGroqClient;
+function normalizeSearchQuery(raw: unknown, fallback: string): string {
+  return typeof raw === 'string' && raw.trim() ? raw.trim() : fallback;
 }
 
 function stripPromptTags(text: string): string {
-  return text.replace(STRIP_PROMPT_TAGS_RE, '');
+  return stripTagLikeSequences(text, STRIP_PROMPT_TAGS_RE);
 }
 
 export async function classifyAndRewriteQuery(
@@ -84,11 +85,11 @@ Respond in this exact JSON format:
     if (textToParse.startsWith('```')) {
       textToParse = textToParse.replace(JSON_CODE_BLOCK_PREFIX_RE, '').replace(CODE_BLOCK_SUFFIX_RE, '').trim();
     }
-    const parsed = JSON.parse(textToParse) as ClassificationResult;
+    const parsed = JSON.parse(textToParse) as Partial<ClassificationResult>;
     if (parsed && typeof parsed.category === 'string') {
       return {
-        category: parsed.category.toUpperCase() as ChatCategory,
-        searchQuery: parsed.searchQuery || query,
+        category: normalizeCategory(parsed.category),
+        searchQuery: normalizeSearchQuery(parsed.searchQuery, query),
       };
     }
   } catch (err) {
@@ -98,8 +99,8 @@ Respond in this exact JSON format:
       const queryMatch = text.match(JSON_SEARCH_QUERY_RE);
       if (categoryMatch) {
         return {
-          category: categoryMatch[1].toUpperCase() as ChatCategory,
-          searchQuery: queryMatch ? queryMatch[1] : query,
+          category: normalizeCategory(categoryMatch[1]),
+          searchQuery: normalizeSearchQuery(queryMatch?.[1], query),
         };
       }
     } catch {

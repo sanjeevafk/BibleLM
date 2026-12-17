@@ -17,6 +17,7 @@ import * as path from 'path';
 import { createRequire } from 'module';
 
 const nodeRequire = typeof __filename !== 'undefined' ? createRequire(__filename) : null;
+import { getSharedBibleIndex } from './bible-index';
 import type { VerseContext } from './bible-fetch';
 import type { VerseResult } from './retrieval/types';
 import type { GraphRagResult } from './retrieval/graph-rag';
@@ -33,19 +34,13 @@ export interface BiblelmWasmModule {
   wasm_init_bm25(bytes: Uint8Array): boolean;
   wasm_init_graph(bytes: Uint8Array): boolean;
   wasm_init_strongs(bytes: Uint8Array): boolean;
-  wasm_init_vectors(bytes: Uint8Array): boolean;
   wasm_is_bm25_initialized(): boolean;
   wasm_is_graph_initialized(): boolean;
   wasm_is_strongs_initialized(): boolean;
-  wasm_is_vectors_initialized(): boolean;
-  wasm_set_vector_ids?(ids: string[]): boolean;
-  wasm_vector_row?(row: number): any;
-  wasm_vector_search?(query_embedding: Float32Array, top_k: number): any;
   wasm_lookup_strongs(strongs_id: string): any;
   wasm_find_invalid_citations(content: string, allowed_refs: any): any;
-  wasm_parse_greek_morph(code: string): any;
-  wasm_parse_hebrew_morph(code: string): any;
   wasm_scrub_citations(content: string, allowed_refs: any): string;
+  wasm_scrub_citations_with_report?(content: string, allowed_refs: any): { scrubbed: string; removed: string[] };
   wasm_search(query: string, top_k: number): any;
   wasm_set_bm25_texts?(texts: string[]): boolean;
 }
@@ -57,6 +52,7 @@ export function isRustEngineActive(): boolean {
 }
 
 let wasmInstance: BiblelmWasmModule | null = null;
+let syncWasmProbed = false;
 let initAttempted = false;
 let initPromise: Promise<BiblelmWasmModule | null> | null = null;
 
@@ -70,6 +66,8 @@ function loadWasmPackage(pkgPath: string): BiblelmWasmModule {
 function getSyncWasm(): BiblelmWasmModule | null {
   if (!isRustEngineActive()) return null;
   if (wasmInstance) return wasmInstance;
+  if (syncWasmProbed || typeof fs.existsSync !== 'function') return null;
+  syncWasmProbed = true;
   try {
     const wasmPkgPath = path.resolve(process.cwd(), 'rust', 'pkg', 'biblelm_wasm.js');
     if (!fs.existsSync(wasmPkgPath)) return null;
@@ -113,25 +111,16 @@ export async function initRustEngine(): Promise<BiblelmWasmModule | null> {
         wasm.wasm_init_bm25(new Uint8Array(bm25Bytes));
       }
 
-      // Hydrate BM25 verse texts for phrase boost parity if available.
-      // TRADEOFF (deliberate, documented): this parses the full
-      // `bible-full-index.json` (~11.6 MB) on cold start — the cost the
-      // lean `bm25-state.json` path in `lib/retrieval/search.ts` was built
-      // to avoid. It is kept because phrase-boost quality (exact-phrase
-      // queries) was judged worth it, and `tests/unit/rust-lean-parity`
-      // guards WASM-vs-lean-fallback agreement in CI. If cold starts
-      // regress, the alternative is dropping this block (WASM then behaves
-      // exactly like the lean fallback: no phrase boost) — see decision
-      // log in docs/ARCHITECTURE_CHANGELOG.md.
-      const bibleIndexPath = path.resolve(process.cwd(), 'data', 'bible-full-index.json');
-      if (typeof wasm.wasm_set_bm25_texts === 'function' && fs.existsSync(bibleIndexPath)) {
+      if (typeof wasm.wasm_set_bm25_texts === 'function') {
         try {
-          const raw = fs.readFileSync(bibleIndexPath, 'utf8');
-          const bibleIndex: any = JSON.parse(raw);
-          const texts = Object.values(bibleIndex).map((row: any) =>
-            typeof row === 'string' ? row : (row.text ?? '')
-          );
-          wasm.wasm_set_bm25_texts(texts);
+          const bibleIndex = getSharedBibleIndex() as Record<string, { text?: string; bm25Text?: string } | string>;
+          const entries = Object.values(bibleIndex);
+          if (entries.length > 0) {
+            const texts = entries.map((row) =>
+              typeof row === 'string' ? row : (row.bm25Text ?? row.text ?? '')
+            );
+            wasm.wasm_set_bm25_texts(texts);
+          }
         } catch (err) {
           console.warn('[rust-bridge] wasm_set_bm25_texts hydration warning:', err);
         }
@@ -149,34 +138,6 @@ export async function initRustEngine(): Promise<BiblelmWasmModule | null> {
       if (fs.existsSync(strongsBinPath)) {
         const strongsBytes = fs.readFileSync(strongsBinPath);
         wasm.wasm_init_strongs(new Uint8Array(strongsBytes));
-      }
-
-      // Hydrate dense vector index (BLMV v1) + row order if present.
-      // Missing files are fine — vector search then falls back to [] and the
-      // lexical pipeline is unaffected (ENABLE_DENSE_VECTOR stays off).
-      const vectorsBinPath = path.resolve(process.cwd(), 'data', 'rust', 'embeddings.bin');
-      if (fs.existsSync(vectorsBinPath)) {
-        try {
-          const vectorBytes = fs.readFileSync(vectorsBinPath);
-          wasm.wasm_init_vectors(new Uint8Array(vectorBytes));
-          const orderPath = path.resolve(process.cwd(), 'data', 'rust', 'embeddings-order.json');
-          if (typeof wasm.wasm_set_vector_ids === 'function' && fs.existsSync(orderPath)) {
-            const order: unknown = JSON.parse(fs.readFileSync(orderPath, 'utf8'));
-            if (Array.isArray(order)) wasm.wasm_set_vector_ids(order as string[]);
-          }
-          // Tier-up: one throwaway scan so WASM JIT optimizes the hot loop at
-          // init, not on the first real query (measured first-call outlier
-          // ~70-100ms vs ~30ms steady scalar). Any nonzero vector works.
-          try {
-            if (typeof wasm.wasm_vector_search === 'function' && wasm.wasm_is_vectors_initialized()) {
-              wasm.wasm_vector_search(new Float32Array(768).fill(0.1), 1);
-            }
-          } catch {
-            // Best-effort only; real queries will tier up on their own.
-          }
-        } catch (err) {
-          console.warn('[rust-bridge] vector index hydration warning:', err);
-        }
       }
 
       wasmInstance = wasm;
@@ -204,6 +165,7 @@ export function isRustEngineAvailable(): boolean {
  */
 export function resetRustEngineForTesting(): void {
   wasmInstance = null;
+  syncWasmProbed = false;
   initAttempted = false;
   initPromise = null;
 }
@@ -247,30 +209,6 @@ export async function rustSearch(query: string, topK: number): Promise<VerseResu
 }
 
 /**
- * Performs dense vector search via Rust WebAssembly.
- * Returns [] when the engine or index is unavailable — the lexical pipeline
- * is unaffected, so this is safe to call with the flag off.
- */
-export async function rustVectorSearch(queryEmbedding: number[], topK: number): Promise<VerseResult[]> {
-  const wasm = await initRustEngine();
-  if (wasm && typeof wasm.wasm_vector_search === 'function' && wasm.wasm_is_vectors_initialized()) {
-    try {
-      const hits = wasm.wasm_vector_search(new Float32Array(queryEmbedding), topK);
-      if (Array.isArray(hits)) {
-        return hits.map((h: { verseId: string; score: number }) => ({
-          verseId: h.verseId,
-          score: Number(h.score),
-        }));
-      }
-    } catch (err) {
-      console.warn('[rust-bridge] wasm_vector_search error, falling back to empty:', err);
-    }
-  }
-
-  return [];
-}
-
-/**
  * Performs GraphRAG BFS expansion via Rust WebAssembly, with transparent fallback to TypeScript.
  */
 export async function rustGraphExpand(
@@ -311,21 +249,20 @@ export function rustScrubCitations(
   if (wasm && isRustEngineActive()) {
     try {
       const allowedRefs = allowed.map((a) => (typeof a === 'string' ? a : a.reference));
-      const scrubbed = wasm.wasm_scrub_citations(content, allowedRefs);
-      // Restore the `citation_whitelist_enforced` telemetry the TypeScript
-      // implementation emits (removed/allowed lists).
-      try {
-        const removed = wasm.wasm_find_invalid_citations(content, allowedRefs);
-        if (Array.isArray(removed) && removed.length > 0) {
-          console.info(JSON.stringify({
-            event: 'citation_whitelist_enforced',
-            removedCitations: removed,
-            allowedCitations: allowedRefs,
-          }));
+      if (typeof wasm.wasm_scrub_citations_with_report === 'function') {
+        const report = wasm.wasm_scrub_citations_with_report(content, allowedRefs);
+        if (report && typeof report.scrubbed === 'string') {
+          if (Array.isArray(report.removed) && report.removed.length > 0) {
+            console.info(JSON.stringify({
+              event: 'citation_whitelist_enforced',
+              removedCitations: report.removed,
+              allowedCitations: allowedRefs,
+            }));
+          }
+          return report.scrubbed;
         }
-      } catch {
-        // Telemetry is best-effort; scrubbing already succeeded.
       }
+      const scrubbed = wasm.wasm_scrub_citations(content, allowedRefs);
       return scrubbed;
     } catch (err) {
       console.warn('[rust-bridge] wasm_scrub_citations error, using TS fallback:', err);
@@ -400,13 +337,23 @@ export function rustFuseRrf(
     }
   }
 
-  const semanticRankMap = new Map<string, number>();
-  semanticIds.forEach((id, idx) => semanticRankMap.set(id, idx + 1));
-  const fused = lexicalIds.map((id, idx) => {
-    const lexRank = idx + 1;
-    const semRank = semanticRankMap.get(id);
-    const score = (1 / (rrfK + lexRank)) + (semRank ? 1 / (rrfK + semRank) : 0);
-    return { verseId: id, score };
+  const lexicalRankMap = new Map<string, number>();
+  lexicalIds.forEach((id, idx) => {
+    const key = id.trim().toUpperCase();
+    if (!lexicalRankMap.has(key)) lexicalRankMap.set(key, idx + 1);
   });
-  return fused.sort((a, b) => b.score - a.score);
+  const semanticRankMap = new Map<string, number>();
+  semanticIds.forEach((id, idx) => {
+    const key = id.trim().toUpperCase();
+    if (!semanticRankMap.has(key)) semanticRankMap.set(key, idx + 1);
+  });
+  const allIds = Array.from(new Set([...lexicalRankMap.keys(), ...semanticRankMap.keys()]));
+  return allIds
+    .map((verseId) => {
+      const lexRank = lexicalRankMap.get(verseId);
+      const semRank = semanticRankMap.get(verseId);
+      const score = (lexRank ? 1 / (rrfK + lexRank) : 0) + (semRank ? 1 / (rrfK + semRank) : 0);
+      return { verseId, score };
+    })
+    .sort((a, b) => b.score - a.score || a.verseId.localeCompare(b.verseId));
 }

@@ -134,13 +134,36 @@ impl BookCode {
     }
 
     pub fn from_code(code: &str) -> Option<BookCode> {
-        BookCode::all().into_iter().find(|b| b.code() == code)
+        match code {
+            "GEN" => Some(BookCode::Gen), "EXO" => Some(BookCode::Exo), "LEV" => Some(BookCode::Lev),
+            "NUM" => Some(BookCode::Num), "DEU" => Some(BookCode::Deu), "JOS" => Some(BookCode::Jos),
+            "JDG" => Some(BookCode::Jdg), "RUT" => Some(BookCode::Rut), "1SA" => Some(BookCode::Sa1),
+            "2SA" => Some(BookCode::Sa2), "1KI" => Some(BookCode::Ki1), "2KI" => Some(BookCode::Ki2),
+            "1CH" => Some(BookCode::Ch1), "2CH" => Some(BookCode::Ch2), "EZR" => Some(BookCode::Ezr),
+            "NEH" => Some(BookCode::Neh), "EST" => Some(BookCode::Est), "JOB" => Some(BookCode::Job),
+            "PSA" => Some(BookCode::Psa), "PRO" => Some(BookCode::Pro), "ECC" => Some(BookCode::Ecc),
+            "SNG" => Some(BookCode::Sng), "ISA" => Some(BookCode::Isa), "JER" => Some(BookCode::Jer),
+            "LAM" => Some(BookCode::Lam), "EZK" => Some(BookCode::Ezk), "DAN" => Some(BookCode::Dan),
+            "HOS" => Some(BookCode::Hos), "JOL" => Some(BookCode::Jol), "AMO" => Some(BookCode::Amo),
+            "OBA" => Some(BookCode::Oba), "JON" => Some(BookCode::Jon), "MIC" => Some(BookCode::Mic),
+            "NAM" => Some(BookCode::Nam), "HAB" => Some(BookCode::Hab), "ZEP" => Some(BookCode::Zep),
+            "HAG" => Some(BookCode::Hag), "ZEC" => Some(BookCode::Zec), "MAL" => Some(BookCode::Mal),
+            "MAT" => Some(BookCode::Mat), "MRK" => Some(BookCode::Mrk), "LUK" => Some(BookCode::Luk),
+            "JHN" => Some(BookCode::Jhn), "ACT" => Some(BookCode::Act), "ROM" => Some(BookCode::Rom),
+            "1CO" => Some(BookCode::Co1), "2CO" => Some(BookCode::Co2), "GAL" => Some(BookCode::Gal),
+            "EPH" => Some(BookCode::Eph), "PHP" => Some(BookCode::Php), "COL" => Some(BookCode::Col),
+            "1TH" => Some(BookCode::Th1), "2TH" => Some(BookCode::Th2), "1TI" => Some(BookCode::Ti1),
+            "2TI" => Some(BookCode::Ti2), "TIT" => Some(BookCode::Tit), "PHM" => Some(BookCode::Phm),
+            "HEB" => Some(BookCode::Heb), "JAS" => Some(BookCode::Jas), "1PE" => Some(BookCode::Pe1),
+            "2PE" => Some(BookCode::Pe2), "1JN" => Some(BookCode::Jn1), "2JN" => Some(BookCode::Jn2),
+            "3JN" => Some(BookCode::Jn3), "JUD" => Some(BookCode::Jud), "REV" => Some(BookCode::Rev),
+            _ => None,
+        }
     }
 
-    /// Old Testament = the first 39 books in canonical order. Implemented
-    /// positionally so it stays correct even if the enum is reordered.
+    /// Old Testament = the first 39 books in canonical order.
     pub fn is_old_testament(self) -> bool {
-        BookCode::all()[..39].contains(&self)
+        (self as u8) < 39
     }
 }
 
@@ -151,6 +174,9 @@ pub fn normalize_book(raw: &str) -> Option<BookCode> {
         .filter(|c| c.is_ascii_alphanumeric())
         .flat_map(|c| c.to_lowercase())
         .collect();
+    if let Some(canonical) = BookCode::from_code(&cleaned.to_ascii_uppercase()) {
+        return Some(canonical);
+    }
     BOOK_ALIASES
         .binary_search_by_key(&cleaned.as_str(), |(alias, _)| *alias)
         .ok()

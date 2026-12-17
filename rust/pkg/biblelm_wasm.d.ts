@@ -36,6 +36,8 @@ export function wasm_parse_hebrew_morph(code: string): any;
 
 export function wasm_scrub_citations(content: string, allowed_refs: any): string;
 
+export function wasm_scrub_citations_with_report(content: string, allowed_refs: any): any;
+
 export function wasm_search(query: string, top_k: number): any;
 
 export function wasm_set_bm25_texts(texts_js: any): boolean;

@@ -3,7 +3,6 @@ import { handleChat } from './routes/chat';
 import { handleHealth } from './routes/health';
 import { handleEvaluate } from './routes/evaluate';
 import { handleKeepAlive } from './routes/keep-alive';
-import { ensureDbReady } from '../lib/db';
 
 const CORS_ALLOWED_METHODS = 'GET,HEAD,PUT,POST,DELETE,PATCH,QUERY';
 
@@ -39,13 +38,6 @@ function propagateEnvironment(env: WorkerEnv): void {
       process.env[key] = value;
     }
   }
-
-  if (process.env.DATABASE_URL && !process.env.POSTGRES_URL) {
-    process.env.POSTGRES_URL = process.env.DATABASE_URL;
-  }
-  if (process.env.POSTGRES_URL && !process.env.DATABASE_URL) {
-    process.env.DATABASE_URL = process.env.POSTGRES_URL;
-  }
 }
 
 async function fetchFromAssets(request: Request, env: WorkerEnv, requestUrl: URL): Promise<Response> {
@@ -79,8 +71,6 @@ export default {
         response = await handleHealth();
       } else if (pathname === '/api/chat') {
         if (request.method === 'POST') {
-          // Speculative pre-warm: overlaps Turso connection/TLS handshake with body parsing
-          ensureDbReady().catch(() => {});
           response = await handleChat(request, env);
         } else {
           response = Response.json(

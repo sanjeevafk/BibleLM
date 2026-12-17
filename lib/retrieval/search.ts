@@ -311,7 +311,7 @@ export async function hybridSearch(
 
   const scored: RankedVerse[] = bm25Hits.map((hit, index) => ({
     verseId: hit.doc.id,
-    score: scoreDiff > 0 ? ((hit.score ?? 0) - minScore) / scoreDiff : 1,
+    score: scoreDiff > 0 ? ((hit.score ?? 0) - minScore) / scoreDiff : (bm25Hits.length >= 3 ? 1 : 0.5),
     rankLexical: index + 1,
   }));
 
@@ -320,7 +320,7 @@ export async function hybridSearch(
 
   const normTop1 = scored[0]?.score ?? 0;                   // Already min-max normalised → [0, 1]
   const normTop5 = scored[Math.min(4, scored.length - 1)]?.score ?? normTop1;
-  const relativeGap = normTop1 - normTop5;
+  const relativeGap = bm25Hits.length < 3 ? 0 : (normTop1 - normTop5);
 
   let finalRanked = scored;
   let semanticTriggered = false;

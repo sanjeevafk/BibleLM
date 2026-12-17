@@ -56,25 +56,13 @@ fn parse_dot_form(s: &str) -> Option<String> {
 }
 
 fn parse_space_form(s: &str) -> Option<String> {
-    // TS regex: /^([1-3]?[A-Za-z]+)\s+(\d+):(\d+)$/
-    let (book_raw, rest) = s.split_once(char::is_whitespace)?;
-    if rest.trim_start() != rest.trim_start_matches(char::is_whitespace) {
-        // \s+ allows multiple spaces — split_once handles the first; ensure
-        // the remainder starts with digits after trimming.
-    }
-    let rest = rest.trim_start();
-    let (ch_raw, v_raw) = rest.split_once(':')?;
-    if !book_raw.chars().all(|c| c.is_ascii_alphabetic())
-        && !(book_raw.len() > 1
-            && matches!(book_raw.chars().next(), Some('1' | '2' | '3'))
-            && book_raw[1..].chars().all(|c| c.is_ascii_alphabetic()))
-    {
+    let (book_raw, rest) = s.rsplit_once(char::is_whitespace)?;
+    let book_trimmed = book_raw.trim();
+    let (ch_raw, v_raw) = rest.trim().split_once(':')?;
+    if book_trimmed.is_empty() {
         return None;
     }
-    if book_raw.is_empty() {
-        return None;
-    }
-    let book = normalize_book(book_raw)?;
+    let book = normalize_book(book_trimmed)?;
     let ch: u32 = ch_raw.parse().ok()?;
     let v: u32 = v_raw.parse().ok()?;
     if ch == 0 || v == 0 || v_raw.chars().any(|c| !c.is_ascii_digit()) {
@@ -95,15 +83,16 @@ pub fn ts_parse_int(s: &str) -> Option<i64> {
         Some(r) => (true, r),
         None => (false, t.strip_prefix('+').unwrap_or(t)),
     };
-    let digits: Vec<u8> = rest.bytes().take_while(u8::is_ascii_digit).collect();
-    if digits.is_empty() {
-        return None;
-    }
     let mut v: i64 = 0;
-    for d in digits {
+    let mut any = false;
+    for d in rest.bytes().take_while(u8::is_ascii_digit) {
+        any = true;
         v = v
             .saturating_mul(10)
             .saturating_add((d - b'0') as i64);
+    }
+    if !any {
+        return None;
     }
     Some(if neg { -v } else { v })
 }
@@ -519,9 +508,8 @@ impl GraphIndex {
         for depth in 1..=opts.max_depth {
             depth_reached = depth;
 
-            // Collect candidates for this depth step: neighbor_id -> (score, kind)
-            // Use IndexMap/Vec to preserve first-seen insertion order for stable tie-breaking
-            let mut current_candidates: Vec<(String, f64, String)> = Vec::new();
+            // Collect candidates for this depth step: neighbor_id -> score
+            let mut current_candidates: Vec<(String, f64)> = Vec::new();
             let mut candidate_pos: HashMap<String, usize> = HashMap::new();
 
             for node_id in &frontier {
@@ -536,8 +524,10 @@ impl GraphIndex {
                     .filter(|n| n.weight >= opts.edge_min_weight && !visited.contains(&n.id))
                     .collect();
 
-                // Stable sort descending by weight
-                valid_neighbors.sort_by(|a, b| b.weight.total_cmp(&a.weight));
+                // Stable sort descending by weight if not already sorted
+                if !valid_neighbors.windows(2).all(|w| w[0].weight >= w[1].weight) {
+                    valid_neighbors.sort_by(|a, b| b.weight.total_cmp(&a.weight));
+                }
                 valid_neighbors.truncate(opts.max_neighbors_per_seed);
 
                 for neighbor in valid_neighbors {
@@ -547,7 +537,7 @@ impl GraphIndex {
                         if query_topic_ids.contains(neighbor.id.as_str()) {
                             topic_bonus = 1.0;
                         }
-                    } else if neighbor.kind == "verse" {
+                    } else if node_kind_map.get(neighbor.id.as_str()) == Some(&NodeKind::Verse) {
                         if let Some(n_neighbors) = self.adjacency.get(&neighbor.id) {
                             let has_matching_topic = n_neighbors.iter().any(|nn| {
                                 nn.kind == "topic" && query_topic_ids.contains(nn.id.as_str())
@@ -567,7 +557,7 @@ impl GraphIndex {
                     } else {
                         let pos = current_candidates.len();
                         candidate_pos.insert(neighbor.id.clone(), pos);
-                        current_candidates.push((neighbor.id.clone(), score, neighbor.kind.clone()));
+                        current_candidates.push((neighbor.id.clone(), score));
                     }
                 }
             }
@@ -583,7 +573,7 @@ impl GraphIndex {
             let accepted_candidates = &current_candidates[0..current_candidates.len().min(opts.max_expansions)];
 
             frontier.clear();
-            for (id, score, _) in accepted_candidates {
+            for (id, score) in accepted_candidates {
                 if expanded_total_count >= opts.max_expansions {
                     break;
                 }
@@ -852,15 +842,8 @@ impl FullGraphBuilder {
     /// §5: round → stable-sort desc → top-20 per node, then materialize.
     pub fn build(self) -> GraphIndex {
         let mut adjacency: HashMap<String, Vec<GraphEdge>> = HashMap::new();
-        // Iterate insertion-ordered nodes for deterministic output.
-        let mut ordered_nodes: Vec<&String> = self.neigh_order.keys().collect();
-        ordered_nodes.sort_by_key(|id| {
-            self.node_order
-                .iter()
-                .position(|n| n == *id)
-                .unwrap_or(usize::MAX)
-        });
-        for node in ordered_nodes {
+        // Iterate insertion-ordered nodes in O(V) for deterministic output.
+        for node in self.node_order.iter().filter(|id| self.neigh_order.contains_key(*id)) {
             let order = &self.neigh_order[node];
             let mut neighbors: Vec<GraphEdge> = order
                 .iter()

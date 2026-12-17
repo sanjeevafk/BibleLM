@@ -1,12 +1,5 @@
-import { useEffect, useState } from 'react';
 import { Icon, type IconName } from '@/components/Icon';
-
-const DARK_MODE_KEY = 'biblelm-dark-mode';
-
-function getInitialDarkMode(): boolean {
-  const stored = localStorage.getItem(DARK_MODE_KEY);
-  return stored !== null ? stored === 'true' : window.matchMedia('(prefers-color-scheme: dark)').matches;
-}
+import { useDarkMode } from '@/components/useDarkMode';
 
 const features: Array<{ icon: IconName; title: string; description: string; note?: string }> = [
   {
@@ -56,12 +49,7 @@ const sources = [
 ];
 
 export default function HomePage() {
-  const [isDarkMode, setIsDarkMode] = useState(getInitialDarkMode);
-
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', isDarkMode);
-    localStorage.setItem(DARK_MODE_KEY, String(isDarkMode));
-  }, [isDarkMode]);
+  const { isDarkMode, toggleDarkMode } = useDarkMode();
 
   return (
     <main className="home-page">
@@ -87,7 +75,7 @@ export default function HomePage() {
           <button
             type="button"
             className="button button--ghost button--icon"
-            onClick={() => setIsDarkMode((value) => !value)}
+            onClick={toggleDarkMode}
             title="Toggle dark mode"
             aria-label="Toggle dark mode"
           >

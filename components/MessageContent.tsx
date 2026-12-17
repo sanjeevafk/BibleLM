@@ -1,14 +1,30 @@
 import React, { type ReactNode } from 'react';
 import { OriginalLangBlock } from './OriginalLangBlock';
 
+const SAFE_HREF_RE = /^(https?:|mailto:|\/|#|\.\.?\/)/i;
+const HTTP_HREF_RE = /^https?:/i;
+const INLINE_TOKEN_RE = /(`[^`]+`|\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)|\*\*([^*]+)\*\*|__([^_]+)__|~~([^~]+)~~|\*([^*]+)\*|_([^_]+)_|(https?:\/\/[^\s<]+))/g;
+const TABLE_DIVIDER_RE = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/;
+const PIPE_EDGE_RE = /^\|+|\|+$/g;
+const FENCE_OPEN_RE = /^\s{0,3}(```+|~~~+)(.*)$/;
+const FENCE_CLOSE_BACKTICK_RE = /^\s{0,3}`{3,}\s*$/;
+const FENCE_CLOSE_TILDE_RE = /^\s{0,3}~{3,}\s*$/;
+const HEADING_RE = /^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/;
+const HR_RE = /^\s{0,3}((\*\s*){3,}|(-\s*){3,}|(_\s*){3,})$/;
+const BLOCKQUOTE_RE = /^\s{0,3}>/;
+const BLOCKQUOTE_PREFIX_RE = /^\s{0,3}>\s?/;
+const LIST_ITEM_RE = /^\s{0,3}([-+*]|\d+[.)])\s+(.*)$/;
+const TASK_ITEM_RE = /^\[([ xX])\]\s+(.*)$/;
+const LINE_SPLIT_RE = /\r?\n/;
+
 function safeHref(value: string): string | null {
   const href = value.trim();
-  if (/^(https?:|mailto:|\/|#|\.\.?\/)/i.test(href)) return href;
+  if (SAFE_HREF_RE.test(href)) return href;
   return null;
 }
 
 function renderInline(source: string, keyPrefix: string): ReactNode[] {
-  const expression = /(`[^`]+`|\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)|\*\*([^*]+)\*\*|__([^_]+)__|~~([^~]+)~~|\*([^*]+)\*|_([^_]+)_|(https?:\/\/[^\s<]+))/g;
+  const expression = new RegExp(INLINE_TOKEN_RE.source, 'g');
   const output: ReactNode[] = [];
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -23,7 +39,7 @@ function renderInline(source: string, keyPrefix: string): ReactNode[] {
     } else if (match[2] && match[3]) {
       const href = safeHref(match[3]);
       output.push(href
-        ? <a href={href} key={id} target={/^https?:/i.test(href) ? '_blank' : undefined} rel={/^https?:/i.test(href) ? 'noreferrer' : undefined}>{renderInline(match[2], id)}</a>
+        ? <a href={href} key={id} target={HTTP_HREF_RE.test(href) ? '_blank' : undefined} rel={HTTP_HREF_RE.test(href) ? 'noreferrer' : undefined}>{renderInline(match[2], id)}</a>
         : match[2]);
     } else if (match[4] || match[5]) {
       output.push(<strong key={id}>{renderInline(match[4] || match[5], id)}</strong>);
@@ -41,27 +57,29 @@ function renderInline(source: string, keyPrefix: string): ReactNode[] {
 }
 
 function isTableDivider(line: string): boolean {
-  return /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(line);
+  return TABLE_DIVIDER_RE.test(line);
 }
 
 function splitTableRow(line: string): string[] {
-  return line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((cell) => cell.trim());
+  return line.trim().replace(PIPE_EDGE_RE, '').split('|').map((cell) => cell.trim());
 }
 
 function renderOriginalToken(code: string, key: string): ReactNode | null {
   if (!code.startsWith('orig|~|')) return null;
-  const [, word, translit, strongs, gloss, morph, verseRef] = code.split('|~|');
+  const [, word, translit, strongs, gloss, morph] = code.split('|~|');
   if (!word?.trim() || !strongs?.trim()) return null;
-  return <OriginalLangBlock key={key} word={word} translit={translit} strongs={strongs} gloss={gloss} morph={morph} verseRef={verseRef} />;
+  return <OriginalLangBlock key={key} word={word} translit={translit} strongs={strongs} gloss={gloss} morph={morph} />;
 }
 
 function renderBlocks(lines: string[], prefix: string): ReactNode[] {
   const nodes: ReactNode[] = [];
   let paragraph: string[] = [];
   let index = 0;
+  let paragraphKey = 0;
   const flushParagraph = () => {
     if (paragraph.length === 0) return;
-    nodes.push(<p key={`${prefix}-p-${index++}`}>{renderInline(paragraph.join('\n'), `${prefix}-i-${index}`)}</p>);
+    const keyId = paragraphKey++;
+    nodes.push(<p key={`${prefix}-p-${keyId}`}>{renderInline(paragraph.join('\n'), `${prefix}-i-${keyId}`)}</p>);
     paragraph = [];
   };
 
@@ -69,13 +87,13 @@ function renderBlocks(lines: string[], prefix: string): ReactNode[] {
     const line = lines[index];
     if (!line.trim()) { flushParagraph(); index += 1; continue; }
 
-    const fence = line.match(/^\s{0,3}(```+|~~~+)(.*)$/);
+    const fence = line.match(FENCE_OPEN_RE);
     if (fence) {
       flushParagraph();
-      const marker = fence[1][0];
+      const closeRe = fence[1][0] === '`' ? FENCE_CLOSE_BACKTICK_RE : FENCE_CLOSE_TILDE_RE;
       const codeLines: string[] = [];
       index += 1;
-      while (index < lines.length && !new RegExp(`^\\s{0,3}${marker}{3,}\\s*$`).test(lines[index])) {
+      while (index < lines.length && !closeRe.test(lines[index])) {
         codeLines.push(lines[index++]);
       }
       if (index < lines.length) index += 1;
@@ -85,7 +103,7 @@ function renderBlocks(lines: string[], prefix: string): ReactNode[] {
       continue;
     }
 
-    const heading = line.match(/^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/);
+    const heading = line.match(HEADING_RE);
     if (heading) {
       flushParagraph();
       const Tag = `h${heading[1].length}` as React.ElementType;
@@ -94,7 +112,7 @@ function renderBlocks(lines: string[], prefix: string): ReactNode[] {
       continue;
     }
 
-    if (/^\s{0,3}((\*\s*){3,}|(-\s*){3,}|(_\s*){3,})$/.test(line)) {
+    if (HR_RE.test(line)) {
       flushParagraph();
       nodes.push(<hr key={`${prefix}-hr-${index}`} />);
       index += 1;
@@ -119,28 +137,28 @@ function renderBlocks(lines: string[], prefix: string): ReactNode[] {
       continue;
     }
 
-    if (/^\s{0,3}>/.test(line)) {
+    if (BLOCKQUOTE_RE.test(line)) {
       flushParagraph();
       const quote: string[] = [];
-      while (index < lines.length && /^\s{0,3}>/.test(lines[index])) quote.push(lines[index++].replace(/^\s{0,3}>\s?/, ''));
+      while (index < lines.length && BLOCKQUOTE_RE.test(lines[index])) quote.push(lines[index++].replace(BLOCKQUOTE_PREFIX_RE, ''));
       nodes.push(<blockquote key={`${prefix}-quote-${index}`}>{renderBlocks(quote, `${prefix}-quote-${index}`)}</blockquote>);
       continue;
     }
 
-    const listMatch = line.match(/^\s{0,3}([-+*]|\d+[.)])\s+(.*)$/);
+    const listMatch = line.match(LIST_ITEM_RE);
     if (listMatch) {
       flushParagraph();
       const ordered = /^\d/.test(listMatch[1]);
       const items: Array<{ text: string; task?: boolean; checked?: boolean }> = [];
       while (index < lines.length) {
-        const item = lines[index].match(/^\s{0,3}([-+*]|\d+[.)])\s+(.*)$/);
+        const item = lines[index].match(LIST_ITEM_RE);
         if (!item || /^\d/.test(item[1]) !== ordered) break;
-        const task = item[2].match(/^\[([ xX])\]\s+(.*)$/);
+        const task = item[2].match(TASK_ITEM_RE);
         items.push(task ? { text: task[2], task: true, checked: task[1].toLowerCase() === 'x' } : { text: item[2] });
         index += 1;
       }
       const List = ordered ? 'ol' : 'ul';
-      nodes.push(<List key={`${prefix}-list-${index}`} className={items.some((item) => item.task) ? 'markdown-task-list' : undefined}>
+      nodes.push(<List key={`${prefix}-list-${index}`}>
         {items.map((item, itemIndex) => <li key={itemIndex}>
           {item.task && <input type="checkbox" checked={item.checked} readOnly aria-label={item.checked ? 'Completed task' : 'Incomplete task'} />}
           {renderInline(item.text, `${prefix}-li-${index}-${itemIndex}`)}
@@ -156,6 +174,6 @@ function renderBlocks(lines: string[], prefix: string): ReactNode[] {
   return nodes;
 }
 
-export function MessageContent({ content }: { content: string }) {
-  return <div className="markdown-content">{renderBlocks(content.split(/\r?\n/), 'markdown')}</div>;
-}
+export const MessageContent = React.memo(function MessageContent({ content }: { content: string }) {
+  return <div className="markdown-content">{renderBlocks(content.split(LINE_SPLIT_RE), 'markdown')}</div>;
+});

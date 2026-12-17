@@ -8,7 +8,6 @@ export interface OriginalLangProps {
   strongs: string;
   gloss?: string;
   morph?: string;
-  verseRef?: string;
 }
 
 export const OriginalLangBlock = React.memo(function OriginalLangBlock({ word, translit, strongs, gloss, morph }: OriginalLangProps) {

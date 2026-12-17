@@ -15,7 +15,7 @@ use wasm_bindgen::prelude::*;
 use biblelm_graph::{decode_graph_bytes, GraphIndex, GraphRagOptions};
 use biblelm_index::Bm25Index;
 use biblelm_morph::{HebrewMorphAnalysis, RobinsonMorphAnalysis, StrongsDictionary, StrongsEntry};
-use biblelm_types::{normalize_book, VerseRef};
+use biblelm_types::{normalize_book, StrongId, VerseRef};
 
 static BM25_ENGINE: RwLock<Option<Bm25Index>> = RwLock::new(None);
 static BM25_TEXTS: RwLock<Vec<String>> = RwLock::new(Vec::new());
@@ -186,7 +186,7 @@ fn parse_flexible_ref(s: &str) -> Option<VerseRef> {
     if let Ok(vref) = s.parse::<VerseRef>() {
         return Some(vref);
     }
-    let (book_part, rest) = s.split_once(' ')?;
+    let (book_part, rest) = s.rsplit_once(char::is_whitespace)?;
     let (ch_part, v_part) = rest.split_once(':')?;
     let book = normalize_book(book_part.trim())?;
     let chapter: u32 = ch_part.trim().parse().ok()?;
@@ -214,10 +214,7 @@ pub struct WasmVerseEnrichment {
 pub fn wasm_enrich_verse(ref_id: &str) -> Result<JsValue, JsValue> {
     let trimmed = ref_id.trim();
     // Check if ref_id is a Strong's number directly (e.g. H7225, G3056)
-    if (trimmed.starts_with('H') || trimmed.starts_with('h') || trimmed.starts_with('G') || trimmed.starts_with('g'))
-        && trimmed.len() >= 2
-        && trimmed[1..].chars().all(|c| c.is_ascii_digit())
-    {
+    if trimmed.parse::<StrongId>().is_ok() {
         return wasm_lookup_strongs(trimmed);
     }
 
@@ -340,6 +337,38 @@ pub fn wasm_find_invalid_citations(content: &str, allowed_refs: JsValue) -> Resu
     let slice: Vec<&str> = ref_strings.iter().map(|s| s.as_str()).collect();
     let invalid = biblelm_pipeline::find_invalid_citations(content, &slice);
     serde_wasm_bindgen::to_value(&invalid).map_err(|e| JsValue::from_str(&e.to_string()))
+}
+
+#[derive(serde::Serialize)]
+pub struct WasmScrubReport {
+    pub scrubbed: String,
+    pub removed: Vec<String>,
+}
+
+#[wasm_bindgen]
+pub fn wasm_scrub_citations_with_report(content: &str, allowed_refs: JsValue) -> Result<JsValue, JsValue> {
+    let mut ref_strings: Vec<String> = Vec::new();
+    if let Ok(strings) = serde_wasm_bindgen::from_value::<Vec<String>>(allowed_refs.clone()) {
+        ref_strings = strings;
+    } else if let Ok(objects) = serde_wasm_bindgen::from_value::<Vec<serde_json::Value>>(allowed_refs) {
+        for obj in objects {
+            if let Some(s) = obj.as_str() {
+                ref_strings.push(s.to_string());
+            } else if let Some(r) = obj.get("reference").and_then(|v| v.as_str()) {
+                ref_strings.push(r.to_string());
+            }
+        }
+    }
+
+    let slice: Vec<&str> = ref_strings.iter().map(|s| s.as_str()).collect();
+    let removed = biblelm_pipeline::find_invalid_citations(content, &slice);
+    let scrubbed = if removed.is_empty() {
+        content.to_string()
+    } else {
+        biblelm_pipeline::scrub_invalid_citations(content, &slice)
+    };
+    serde_wasm_bindgen::to_value(&WasmScrubReport { scrubbed, removed })
+        .map_err(|e| JsValue::from_str(&e.to_string()))
 }
 
 // ---------------------------------------------------------------------------

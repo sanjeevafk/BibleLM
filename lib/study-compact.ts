@@ -61,12 +61,20 @@ export function compactNtChapter(
   for (const [verse, words] of Object.entries(morphChapter)) {
     if (!Array.isArray(words)) continue;
     const glosses = interlinearChapter[verse] ?? [];
+    const glossQueues = new Map<string, Array<string | undefined>>();
+    for (const g of glosses) {
+      if (!g.w) continue;
+      const list = glossQueues.get(g.w) ?? [];
+      list.push(g.i);
+      glossQueues.set(g.w, list);
+    }
     const tokens: CompactToken[] = [];
     for (let idx = 0; idx < words.length; idx += 1) {
       const word = words[idx];
       const strongs = normalizeStrongs(word?.s, 'NT');
       if (!word?.w || !strongs) continue;
-      const aligned = glosses[idx]?.w === word.w ? glosses[idx]?.i : glosses.find((g) => g.w === word.w)?.i;
+      const queue = glossQueues.get(word.w);
+      const aligned = glosses[idx]?.w === word.w ? glosses[idx]?.i : queue?.shift();
       const token: CompactToken = { w: word.w, s: strongs };
       if (word.r) token.m = word.r;
       if (word.l) token.tr = word.l;

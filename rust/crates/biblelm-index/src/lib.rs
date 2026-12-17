@@ -37,11 +37,18 @@ fn is_js_whitespace(c: char) -> bool {
     )
 }
 
+pub fn is_conversational_stopword(token: &str) -> bool {
+    matches!(
+        token,
+        "what" | "does" | "the" | "say" | "about" | "how" | "who" | "where" | "when" | "why" | "tell" | "explain" | "which"
+    )
+}
+
 /// Byte-exact port of `BM25Engine.tokenize`.
 pub fn tokenize(text: &str) -> Vec<String> {
     let mut tokens = Vec::new();
     let mut current = String::new();
-    for c in text.to_lowercase().chars() {
+    for c in text.chars().flat_map(char::to_lowercase) {
         if c.is_ascii_alphanumeric() || c == '_' || c == '\'' {
             current.push(c);
         } else if is_js_whitespace(c) {
@@ -80,7 +87,7 @@ pub struct SearchHit {
 pub fn normalize_phrase(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut last_was_space = true; // trims leading whitespace like TS .trim()
-    for c in text.to_lowercase().chars() {
+    for c in text.chars().flat_map(char::to_lowercase) {
         if c.is_ascii_alphanumeric() || c == '_' || c == '\'' {
             out.push(c);
             last_was_space = false;
@@ -102,17 +109,31 @@ pub fn normalize_phrase(text: &str) -> String {
 }
 
 impl Bm25Index {
-    /// Query-time search mirroring `BM25Engine.search` bit-for-bit:
+    /// Query-time search mirroring `BM25Engine.search`:
+    /// conversational stopword filtering when content tokens exist,
     /// smoothed IDF, k1/b TF saturation, stable score-desc order, ×1.5
     /// phrase boost confined to the top-100 candidates.
     ///
     /// `texts` must be aligned with `doc_ids` (raw display text, used only
     /// for the phrase boost — TS reconstructs `docs` from the index file).
     pub fn search(&self, query: &str, texts: &[String], limit: usize) -> Vec<SearchHit> {
-        let query_tokens = tokenize(query);
-        if query_tokens.is_empty() {
+        if self.avg_doc_length <= 0.0 || self.total_docs == 0 || limit == 0 {
             return Vec::new();
         }
+        let raw_tokens = tokenize(query);
+        if raw_tokens.is_empty() {
+            return Vec::new();
+        }
+        let content_tokens: Vec<String> = raw_tokens
+            .iter()
+            .filter(|t| !is_conversational_stopword(t.as_str()))
+            .cloned()
+            .collect();
+        let query_tokens = if content_tokens.is_empty() {
+            raw_tokens
+        } else {
+            content_tokens
+        };
         debug_assert_eq!(texts.len(), self.doc_ids.len());
 
         // Insertion order = first encounter while sweeping query tokens in
@@ -147,12 +168,18 @@ impl Bm25Index {
             }
         }
 
-        // Stable sort, score desc (TS Array.sort is stable).
-        scores.sort_by(|a, b| b.1.total_cmp(&a.1));
+        // Only full-sort the top cutoff needed for phrase boost & limit.
+        let cutoff = 100.max(limit);
+        if scores.len() > cutoff {
+            scores.select_nth_unstable_by(cutoff - 1, |a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+            scores[..cutoff].sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        } else {
+            scores.sort_by(|a, b| b.1.total_cmp(&a.1));
+        }
 
         // Phrase boost confined to top-100 (CPU guard, mirrors TS).
         let normalized_query = normalize_phrase(query);
-        if normalized_query.len() > 5 {
+        if normalized_query.len() > 5 && !texts.is_empty() {
             let window = scores.len().min(100);
             for slot in scores.iter_mut().take(window) {
                 let doc_text = texts.get(slot.0 as usize).map(String::as_str).unwrap_or("");
@@ -500,7 +527,7 @@ mod tests {
     /// love → B 1.1609007971087013
     /// god god → B 1.1125842467686546, A 1.0314294108135844 (dupes re-add)
     /// xyz → []
-    /// the world is wide and round → C 3.2377141488015764 (phrase-boosted), A, B
+    /// the world is wide and round → C 2.6842137222559126, B 0.5562921233843273, A 0.5157147054067922
     #[test]
     fn search_scores_match_ts_bit_for_bit() {
         let (index, texts) = tiny_index();
@@ -511,7 +538,11 @@ mod tests {
             ("xyz", &[]),
             (
                 "the world is wide and round",
-                &[("C", 3.2377141488015764), ("A", 1.0314294108135844), ("B", 0.5562921233843273)],
+                &[("C", 2.6842137222559126), ("B", 0.5562921233843273), ("A", 0.5157147054067922)],
+            ),
+            (
+                "the world is wide and",
+                &[("C", 4.026320583383869), ("B", 0.5562921233843273), ("A", 0.5157147054067922)],
             ),
         ];
         for (query, expected) in cases {
