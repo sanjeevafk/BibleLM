@@ -24,7 +24,11 @@ export async function enforceRateLimit(options: {
   if (binding) {
     try {
       const result = await binding.limit({ key });
-      return { allowed: result.success, source: 'binding' };
+      // Native bindings only report success/denied. Keep a best-effort local
+      // sliding-window counter for advisory headers and debug logs; it is
+      // never used to allow or deny requests when the binding is authoritative.
+      const advisory = inMemoryRateLimit(key, maxRequests, windowMs);
+      return { allowed: result.success, source: 'binding', count: advisory.count };
     } catch (error) {
       console.warn(`[${label}] Native rate-limit binding failed; falling back to memory:`, error);
     }

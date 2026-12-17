@@ -249,8 +249,7 @@ function buildPassageSignalScores(
   return passageScores;
 }
 
-// detectMatchedTopics is now in ./semantic-gate.ts.
-// Delegating to it via a thin wrapper that fetches the topic dataset first.
+// detectMatchedTopics lives in ./semantic; this wrapper fetches the topic dataset first.
 async function detectMatchedTopicsWithDataset(
   normalizedQuery: string,
   aiBinding?: WorkersAiBinding | null
@@ -395,7 +394,7 @@ function recordRetrievalMetric(
   instrumentation?.onMetric?.(metric, performance.now() - startedAt);
 }
 
-// isLowRetrievalConfidence is now in ./semantic-gate.ts.
+// isLowRetrievalConfidence lives in ./semantic.
 
 export async function retrieveContextForQuery(
   query: string,

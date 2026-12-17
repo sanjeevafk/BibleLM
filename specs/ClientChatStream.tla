@@ -8,7 +8,7 @@ EXTENDS Naturals
 CONSTANTS
   Streams,        \* e.g. {1, 2}
   GuardGen,       \* TRUE = current `streamGenerationRef.current !== generation` guards
-  ClearPhaseOnErr \* FALSE = current code (only 'finish' clears phase: undefined), TRUE = fixed
+  ClearPhaseOnErr \* TRUE = current code (finish/error/success clear phase to "none"), FALSE = historical stuck-phase bug
 
 VARIABLES
   curGen,         \* 0..2

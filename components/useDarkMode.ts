@@ -2,12 +2,23 @@ import { useCallback, useEffect, useState } from 'react';
 
 const DARK_MODE_STORAGE_KEY = 'biblelm-dark-mode';
 
+function safeMatchMedia(query: string): MediaQueryList | null {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return null;
+  try {
+    return window.matchMedia(query);
+  } catch {
+    return null;
+  }
+}
 function readInitialDarkMode(): boolean {
   if (typeof window === 'undefined') return false;
-  const stored = window.localStorage.getItem(DARK_MODE_STORAGE_KEY);
-  return stored !== null
-    ? stored === 'true'
-    : window.matchMedia('(prefers-color-scheme: dark)').matches;
+  try {
+    const stored = window.localStorage.getItem(DARK_MODE_STORAGE_KEY);
+    if (stored !== null) return stored === 'true';
+  } catch {
+    // Storage can be blocked in private/restricted contexts.
+  }
+  return safeMatchMedia('(prefers-color-scheme: dark)')?.matches ?? false;
 }
 
 export function useDarkMode() {
@@ -16,7 +27,11 @@ export function useDarkMode() {
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDarkMode);
     if (typeof window !== 'undefined') {
-      window.localStorage.setItem(DARK_MODE_STORAGE_KEY, String(isDarkMode));
+      try {
+        window.localStorage.setItem(DARK_MODE_STORAGE_KEY, String(isDarkMode));
+      } catch {
+        // Ignore storage write failures in restricted contexts.
+      }
     }
   }, [isDarkMode]);
 
@@ -28,18 +43,23 @@ export function useDarkMode() {
 }
 
 export function useMediaQuery(query: string): boolean {
-  const [matches, setMatches] = useState<boolean>(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return true;
-    return window.matchMedia(query).matches;
-  });
+  const [matches, setMatches] = useState<boolean>(() => safeMatchMedia(query)?.matches ?? false);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-    const media = window.matchMedia(query);
+    const media = safeMatchMedia(query);
+    if (!media) {
+      setMatches(false);
+      return;
+    }
     setMatches(media.matches);
     const onChange = (event: MediaQueryListEvent) => setMatches(event.matches);
-    media.addEventListener('change', onChange);
-    return () => media.removeEventListener('change', onChange);
+    if (typeof media.addEventListener === 'function') {
+      media.addEventListener('change', onChange);
+      return () => media.removeEventListener('change', onChange);
+    }
+    // Fallback for older Safari/WebKit MediaQueryList implementations.
+    media.addListener(onChange);
+    return () => media.removeListener(onChange);
   }, [query]);
 
   return matches;

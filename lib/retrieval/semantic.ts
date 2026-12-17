@@ -138,17 +138,23 @@ type TopicDatasetItem = {
 };
 
 const topicTokensCache = new Map<string, Set<string>>();
-let topicEmbeddingCachePromise: Promise<Map<string, number[]> | null> | null = null;
+type TopicEmbeddingCacheEntry = {
+  binding: WorkersAiBinding;
+  topicsKey: string;
+  promise: Promise<Map<string, number[]> | null>;
+};
+let topicEmbeddingCache: TopicEmbeddingCacheEntry | null = null;
 
 function tokenizeTopicText(text: string): string[] {
   return text.toLowerCase().split(TOPIC_TOKEN_SPLIT_RE).filter((t) => t.length >= 3);
 }
 
 function getTopicTokens(topic: TopicDatasetItem): Set<string> {
-  let cached = topicTokensCache.get(topic.id);
+  const cacheKey = `${topic.id}\u0000${topic.label}\u0000${topic.synonyms.join('\u0000')}`;
+  let cached = topicTokensCache.get(cacheKey);
   if (!cached) {
     cached = new Set(tokenizeTopicText(`${topic.label} ${topic.synonyms.join(' ')}`));
-    topicTokensCache.set(topic.id, cached);
+    topicTokensCache.set(cacheKey, cached);
   }
   return cached;
 }
@@ -163,7 +169,7 @@ function tokenOverlapScore(queryTokens: Set<string>, candidateTokens: Set<string
 }
 
 export function clearTopicEmbeddingCache(): void {
-  topicEmbeddingCachePromise = null;
+  topicEmbeddingCache = null;
   topicTokensCache.clear();
 }
 
@@ -195,10 +201,22 @@ export async function detectMatchedTopics(
   }
 
   const queryEmbedding = await embedQuery(normalizedQuery, aiBinding);
-  if (!queryEmbedding) return new Set();
+  if (!queryEmbedding || !aiBinding) return new Set();
 
-  if (!topicEmbeddingCachePromise) {
-    topicEmbeddingCachePromise = (async () => {
+  const topicsKey = topics
+    .map((topic) => `${topic.id}\u0000${topic.label}\u0000${topic.synonyms.join('\u0001')}`)
+    .join('\u0002');
+  if (
+    !topicEmbeddingCache ||
+    topicEmbeddingCache.binding !== aiBinding ||
+    topicEmbeddingCache.topicsKey !== topicsKey
+  ) {
+    const entry = {
+      binding: aiBinding,
+      topicsKey,
+      promise: Promise.resolve(null),
+    } as TopicEmbeddingCacheEntry;
+    entry.promise = (async () => {
       try {
         const cache = new Map<string, number[]>();
         const results = await Promise.all(
@@ -210,16 +228,17 @@ export async function detectMatchedTopics(
         for (const { id, embedding } of results) {
           if (embedding && embedding.length > 0) cache.set(id, embedding);
         }
-        if (cache.size === 0) topicEmbeddingCachePromise = null;
+        if (cache.size === 0 && topicEmbeddingCache === entry) topicEmbeddingCache = null;
         return cache;
       } catch (err) {
-        topicEmbeddingCachePromise = null;
+        if (topicEmbeddingCache === entry) topicEmbeddingCache = null;
         throw err;
       }
     })();
+    topicEmbeddingCache = entry;
   }
 
-  const topicEmbeddings = await topicEmbeddingCachePromise;
+  const topicEmbeddings = await topicEmbeddingCache.promise;
   if (!topicEmbeddings || topicEmbeddings.size === 0) return new Set();
 
   const scored: Array<{ id: string; score: number }> = [];

@@ -7,7 +7,7 @@ EXTENDS Naturals
 
 CONSTANTS
   Tasks,          \* {1, 2}
-  EvictOnTransientErr \* FALSE = current opengnt.ts:135-137 writes `null` to bookCache on catch, TRUE = only cache missing index
+  EvictOnTransientErr \* TRUE = current code (transient load failures are not negative-cached), FALSE = historical cache-poisoning bug
 
 VARIABLES
   bookCached,     \* "unset" | "null" | "data"

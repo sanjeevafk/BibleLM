@@ -454,8 +454,8 @@ export async function POST(req: Request, env?: WorkerEnv) {
       windowMs: RATE_LIMIT_WINDOW_SECONDS * 1000,
       label: 'rate-limit',
     });
-    if (limitResult.source === 'memory' && limitResult.count !== undefined) {
-      debugLog(`[in-memory rate limit] count=${limitResult.count} for key ${rateLimitKey}`);
+    if (limitResult.count !== undefined) {
+      debugLog(`[${limitResult.source} rate limit] count=${limitResult.count} for key ${rateLimitKey}`);
     }
     if (!limitResult.allowed) {
       statusCode = 429;
@@ -464,7 +464,6 @@ export async function POST(req: Request, env?: WorkerEnv) {
       }), { status: statusCode, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
     }
     if (
-      limitResult.source === 'memory' &&
       limitResult.count !== undefined &&
       limitResult.count > RATE_LIMIT_WARN_THRESHOLD &&
       limitResult.count <= maxForKey

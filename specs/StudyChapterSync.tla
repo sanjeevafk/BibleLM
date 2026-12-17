@@ -7,7 +7,7 @@ EXTENDS Naturals
 
 CONSTANTS
   Chapters,       \* {1, 2}
-  EvictFailedIdx  \* FALSE = current `indexCache.translations = index ?? {}`, TRUE = only cache non-null index
+  EvictFailedIdx  \* TRUE = current code (only cache non-null index), FALSE = historical bad-empty cache bug
 
 VARIABLES
   target,         \* 1..2 (active selected chapter)
@@ -52,7 +52,7 @@ SwitchChapter(c) ==
   /\ uiChapter' = 0
   /\ UNCHANGED <<indexState, netHealthy>>
 
-\* Index fetch attempt returns null on transient network failure -> current code sets indexCache.translations = {}!
+\* Index fetch attempt returns null on transient network failure -> with EvictFailedIdx=TRUE the failure is not cached
 IndexFail ==
   /\ activeReq # 0
   /\ ~netHealthy

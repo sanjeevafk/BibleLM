@@ -9,12 +9,14 @@ import {
 import { MessageContent } from './MessageContent';
 import { MessageCitations, type VerseBlock } from './MessageCitations';
 import { messageText, type ChatMessage, type ChatMessageMetadata } from './chat-types';
+import { normalizeBookCode } from '@/lib/canon';
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-const EXTRACT_REF_RE = /((?:[1-3]\s*)?[A-Za-z][A-Za-z\s]{1,18}?\s+\d+:\d+(?:[-\u2013]\d+)?)/;
+const BOOK_TOKEN_RE = /^(?:[1-3]|[A-Za-z][A-Za-z.]*)$/;
+const MAX_BOOK_WORDS = 4;
 const QUOTE_START_RE = /^["'\u2018\u2019\u201C\u201D]/;
 const REF_START_RE = /^(?:\d\s+)?[A-Za-z]{2,}\.?\s+\d+:\d+/;
 const LINE_SPLIT_RE = /\r?\n/;
@@ -37,11 +39,35 @@ function getMessageText(message: ChatMessage): string {
   return messageText(message);
 }
 
-function extractReference(lines: string[]): string | null {
+function cleanBookToken(token: string): string {
+  return token.replace(/^[^A-Za-z0-9]+/, '').replace(/[^A-Za-z0-9.]+$/, '');
+}
+/**
+ * Extracts the first valid Bible reference from a block, validating the book
+ * portion against the canonical registry so leading prose ("See John 3:16",
+ * "Read in John 3:16") is not swallowed into the reference.
+ */
+export function extractReference(lines: string[]): string | null {
   const joined = lines.join(' ');
-  const match = joined.match(EXTRACT_REF_RE);
-  if (!match) return null;
-  return match[1].trim().replace('\u2013', '-');
+  const candidateRe = /\b(\d+):(\d+)(?:[-\u2013]\d+)?/g;
+  let match: RegExpExecArray | null;
+  while ((match = candidateRe.exec(joined)) !== null) {
+    const before = joined.slice(0, match.index).trimEnd();
+    const tokens = before.split(/\s+/).filter(Boolean);
+    const collected: string[] = [];
+    for (let i = tokens.length - 1; i >= 0 && collected.length < MAX_BOOK_WORDS; i -= 1) {
+      const token = cleanBookToken(tokens[i]);
+      if (!token || !BOOK_TOKEN_RE.test(token)) break;
+      collected.unshift(token);
+    }
+    for (let count = collected.length; count >= 1; count -= 1) {
+      const bookParts = collected.slice(collected.length - count);
+      if (normalizeBookCode(bookParts.join(' '))) {
+        return `${bookParts.join(' ')} ${match[0].replace('\u2013', '-')}`;
+      }
+    }
+  }
+  return null;
 }
 
 function stripOuterQuotes(text: string): string {

@@ -14,6 +14,7 @@ import {
   isLowRetrievalConfidence,
   clearTopicEmbeddingCache,
 } from '@/lib/retrieval/semantic';
+import { clearL1Cache } from '@/lib/cache';
 
 const MOCK_TOPICS = [
   { id: 'salvation', label: 'Salvation', synonyms: ['saved', 'redemption', 'grace'] },
@@ -22,7 +23,10 @@ const MOCK_TOPICS = [
 ];
 
 describe('detectMatchedTopics', () => {
-  beforeEach(() => clearTopicEmbeddingCache());
+  beforeEach(() => {
+    clearTopicEmbeddingCache();
+    clearL1Cache();
+  });
 
   it('returns empty set for empty query', async () => {
     const result = await detectMatchedTopics('', MOCK_TOPICS);
@@ -69,6 +73,47 @@ describe('detectMatchedTopics', () => {
     expect(second).toBeInstanceOf(Set);
     expect(second.size).toBeGreaterThan(0);
     expect(healthyRun).toHaveBeenCalled();
+  });
+
+  it('does not reuse cached topic embeddings across different AI bindings', async () => {
+    const unitVec = [1, ...new Array(383).fill(0)];
+    const negVec = [-1, ...new Array(383).fill(0)];
+    const binding1 = { run: vi.fn().mockResolvedValue({ data: [unitVec] }) };
+    const first = await detectMatchedTopics('unknownword', MOCK_TOPICS, binding1);
+    expect(first.size).toBeGreaterThan(0);
+
+    // Clear the generic embedding cache so binding 2 actually computes its own embeddings.
+    clearL1Cache();
+    const binding2Run = vi.fn().mockImplementation(async (_model: string, input: { text: string }) => ({
+      data: [input.text === 'unknownword' ? unitVec : negVec],
+    }));
+    const second = await detectMatchedTopics('unknownword', MOCK_TOPICS, { run: binding2Run });
+    expect(second.size).toBe(0);
+    expect(binding2Run).toHaveBeenCalledTimes(1 + MOCK_TOPICS.length);
+  });
+
+  it('invalidates cached topic embeddings when topic content changes for the same binding', async () => {
+    const unitVec = [1, ...new Array(383).fill(0)];
+    const negVec = [-1, ...new Array(383).fill(0)];
+    const run = vi.fn().mockImplementation(async (_model: string, input: { text: string }) => ({
+      data: [input.text === 'unknownword' ? unitVec : input.text.startsWith('alpha') ? unitVec : negVec],
+    }));
+    const binding = { run };
+    const first = await detectMatchedTopics(
+      'unknownword',
+      [{ id: 'topic', label: 'Alpha', synonyms: ['first'] }],
+      binding
+    );
+    expect(first.has('topic')).toBe(true);
+
+    clearL1Cache();
+    const second = await detectMatchedTopics(
+      'unknownword',
+      [{ id: 'topic', label: 'Beta', synonyms: ['second'] }],
+      binding
+    );
+    expect(second.has('topic')).toBe(false);
+    expect(run).toHaveBeenCalledTimes(4);
   });
 });
 
