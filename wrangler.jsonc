@@ -66,5 +66,51 @@
         "period": 60
       }
     }
-  ]
+  ],
+  "previews": {
+    "vars": {
+      "NODE_ENV": "production",
+      "ENABLE_SEMANTIC_RERANKER": "1",
+      "ENABLE_NEURAL_RERANK": "0",
+      "BIBLELM_SILENT_TRANSLATION_WARNINGS": "1",
+      "BIBLELM_DISABLE_EXTERNAL_FALLBACK": "1"
+    },
+    "ai": {
+      "binding": "AI"
+    },
+    "ratelimits": [
+      {
+        "name": "CHAT_RATE_LIMIT",
+        "namespace_id": "50201",
+        "simple": {
+          "limit": 60,
+          "period": 60
+        }
+      },
+      {
+        "name": "UNKNOWN_CHAT_RATE_LIMIT",
+        "namespace_id": "50202",
+        "simple": {
+          "limit": 30,
+          "period": 60
+        }
+      },
+      {
+        "name": "EVALUATE_RATE_LIMIT",
+        "namespace_id": "50203",
+        "simple": {
+          "limit": 30,
+          "period": 60
+        }
+      },
+      {
+        "name": "KEEP_ALIVE_RATE_LIMIT",
+        "namespace_id": "50204",
+        "simple": {
+          "limit": 120,
+          "period": 60
+        }
+      }
+    ]
+  }
 }
