@@ -14,7 +14,18 @@
 
 import { getDbPool } from '../db';
 
+const MAX_MEMORY_CACHE_ENTRIES = 2000;
 const memoryCache = new Map<string, unknown>();
+
+function setMemoryCache(key: string, value: unknown): void {
+  if (memoryCache.has(key)) {
+    memoryCache.delete(key);
+  } else if (memoryCache.size >= MAX_MEMORY_CACHE_ENTRIES) {
+    const oldestKey = memoryCache.keys().next().value;
+    if (oldestKey !== undefined) memoryCache.delete(oldestKey);
+  }
+  memoryCache.set(key, value);
+}
 
 /** DDL for the enrichment tables (shared by the upload script and tests). */
 export const ENRICHMENT_DDL: string[] = [
@@ -29,6 +40,8 @@ export const ENRICHMENT_DDL: string[] = [
 export function clearTursoSchemaCache(): void {
   memoryCache.clear();
 }
+
+import type { StrongsEntry } from '../canon';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -58,20 +71,20 @@ export async function queryTursoJson<T>(cacheKey: string, table: string, id: str
     const res = await pool.query<Record<string, unknown>>(sql, [id]);
     const row = res.rows[0];
     if (!row) {
-      memoryCache.set(cacheKey, null);
+      setMemoryCache(cacheKey, null);
       return null;
     }
     if (table === 'strongs' || table === 'openhebrew') {
-      memoryCache.set(cacheKey, row);
+      setMemoryCache(cacheKey, row);
       return row as unknown as T;
     }
     const raw = row.value;
     if (typeof raw !== 'string') {
-      memoryCache.set(cacheKey, null);
+      setMemoryCache(cacheKey, null);
       return null;
     }
     const parsed = JSON.parse(raw) as T;
-    memoryCache.set(cacheKey, parsed);
+    setMemoryCache(cacheKey, parsed);
     return parsed;
   } catch {
     return null;
@@ -139,16 +152,11 @@ export function decodeTskRefs(raw: unknown): TskRefRow[] | null {
   return out;
 }
 
-export type StrongsRow = {
-  lexeme?: string;
-  transliteration?: string;
-  pronunciation?: string;
-  short_definition?: string;
-};
+export type StrongsRow = StrongsEntry;
 
-export function decodeStrongsRow(raw: unknown): StrongsRow | null {
+export function decodeStrongsRow(raw: unknown): StrongsEntry | null {
   if (!isRecord(raw)) return null;
-  const row: StrongsRow = {};
+  const row: StrongsEntry = {};
   const lexeme = asOptionalString(raw.lexeme);
   if (lexeme) row.lexeme = lexeme;
   const transliteration = asOptionalString(raw.transliteration);

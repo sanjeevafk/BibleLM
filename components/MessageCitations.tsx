@@ -44,7 +44,7 @@ function stripMarkdownForCopy(text: string): string {
   return text.replace(/\*\*|\*|__|_|`|~~|#|> /g, '');
 }
 
-function renderStructuredOriginalLanguage(entries: StructuredOriginalLanguageEntry[], verseRef?: string) {
+function renderStructuredOriginalLanguage(entries: StructuredOriginalLanguageEntry[]) {
   return (
     <div className="original-entry-grid">
       {entries.map((entry, index) => (
@@ -52,10 +52,9 @@ function renderStructuredOriginalLanguage(entries: StructuredOriginalLanguageEnt
           <div className="original-entry-card__header">
             <OriginalLangBlock
               word={entry.word}
-              translit={entry.transliteration}
+              transliteration={entry.transliteration}
               strongs={entry.strongs}
               gloss={entry.meaning}
-              verseRef={verseRef}
             />
             <span className="original-entry-card__strongs">{entry.strongs}</span>
           </div>
@@ -76,15 +75,31 @@ interface MessageCitationsProps {
   onExplore?: (reference: string) => void;
 }
 
-export function MessageCitations({ blocks, preamble, fallbackSummary, onExplore }: MessageCitationsProps) {
+export const MessageCitations = React.memo(function MessageCitations({
+  blocks,
+  preamble,
+  fallbackSummary,
+  onExplore,
+}: MessageCitationsProps) {
   const [copiedVerseId, setCopiedVerseId] = React.useState<string | null>(null);
+  const copyTimerRef = React.useRef<number | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
   const handleCopyVerse = React.useCallback(async (block: VerseBlock) => {
     if (!navigator?.clipboard?.writeText) return;
     const copyText = stripMarkdownForCopy(block.markdown);
     try {
       await navigator.clipboard.writeText(copyText);
       setCopiedVerseId(block.id);
-      setTimeout(() => setCopiedVerseId((current) => (current === block.id ? null : current)), 1600);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedVerseId((current) => (current === block.id ? null : current));
+      }, 1600);
     } catch (err) {
       // Silently fail on clipboard rejection or log if preferred
       console.warn('Failed to copy verse:', err);
@@ -100,6 +115,8 @@ export function MessageCitations({ blocks, preamble, fallbackSummary, onExplore 
         const hasStructuredOriginal = hasStructuredOriginalLanguageEntries(block.originalLanguage);
         const hasMarkdownOriginal = hasMeaningfulOriginalLanguageMarkdown(section.original);
         const verseCopied = copiedVerseId === block.id;
+        // Avoid duplicating the quote when structured/metadata blocks already show it in `.citation-quote`.
+        const showMarkdownSummary = Boolean(section.main && !block.verseText);
 
         return (
           <article key={block.id} className="card citation-card">
@@ -107,6 +124,7 @@ export function MessageCitations({ blocks, preamble, fallbackSummary, onExplore 
               <div className="citation-title-row">
                 <div className="citation-reference">
                   {block.reference || 'Verse'}
+                  {block.translation ? ` (${block.translation})` : ''}
                 </div>
               <div className="citation-actions">
                 {block.reference && onExplore && (
@@ -126,6 +144,7 @@ export function MessageCitations({ blocks, preamble, fallbackSummary, onExplore 
                   className="button button--ghost button--small citation-copy-button"
                   onClick={() => handleCopyVerse(block)}
                   title="Copy reference and text"
+                  aria-label={`Copy ${block.reference || 'verse'}`}
                 >
                   {verseCopied ? <Icon name="check" /> : <Icon name="copy" />}
                 </button>
@@ -136,7 +155,7 @@ export function MessageCitations({ blocks, preamble, fallbackSummary, onExplore 
               </p>
             </header>
             <div className="card__content citation-content">
-              {section.main && (
+              {showMarkdownSummary && (
                 <div className="citation-summary">
                   <MessageContent content={section.main} />
                 </div>
@@ -147,14 +166,14 @@ export function MessageCitations({ blocks, preamble, fallbackSummary, onExplore 
               )}
 
               {hasStructuredOriginal || hasMarkdownOriginal ? (
-                <details className="accordion__item citation-accordion">
-                  <summary className="accordion__trigger citation-accordion__trigger">
+                <details className="accordion__item">
+                  <summary className="accordion__trigger">
                     Original words &amp; meanings
-                    <span className="accordion__chevron" aria-hidden="true">⌄</span>
+                    <Icon name="chevron-down" className="accordion__chevron" />
                   </summary>
-                  <div className="accordion__content citation-accordion__content">
+                  <div className="accordion__content">
                     {hasStructuredOriginal ? (
-                      renderStructuredOriginalLanguage(block.originalLanguage || [], block.reference || undefined)
+                      renderStructuredOriginalLanguage(block.originalLanguage || [])
                     ) : (
                       <div className="citation-original">
                         <MessageContent content={section.original} />
@@ -180,4 +199,4 @@ export function MessageCitations({ blocks, preamble, fallbackSummary, onExplore 
       })}
     </div>
   );
-}
+});

@@ -13,17 +13,35 @@ type FallbackOptions = {
 };
 
 export type FallbackResult =
-  | { type: 'content'; content: string; modelUsed: string; finalFallback?: boolean; chunks?: string[] };
+  | { type: 'content'; content: string; modelUsed: `groq:${string}` | 'cloudflare:@cf/meta/llama-3.1-8b-instruct'; finalFallback?: false; chunks: string[] }
+  | { type: 'content'; content: string; modelUsed: 'context-only'; finalFallback: true; chunks?: undefined };
 
-const GROQ_PRIMARY_MODEL = process.env.GROQ_PRIMARY_MODEL || 'openai/gpt-oss-20b';
-const GROQ_SECONDARY_MODEL = process.env.GROQ_SECONDARY_MODEL || 'openai/gpt-oss-120b';
+const DEFAULT_GROQ_PRIMARY_MODEL = 'openai/gpt-oss-20b';
+const DEFAULT_GROQ_SECONDARY_MODEL = 'openai/gpt-oss-120b';
 const DEFAULT_MAX_TOKENS = 1200;
 const DEFAULT_TEMPERATURE = 0.1;
+const STREAM_TIMEOUT_MS = 25_000;
+
+const EXTRACT_TRANSLATION_RE = /Requested translation:\s*([A-Z0-9-]+)/i;
+const PROMPT_LINE_SPLIT_RE = /\r?\n/;
+const PROMPT_REF_RE = /^Reference:\s*(.+)$/;
+const PROMPT_TEXT_RE = /^Text\s*\(([^)]+)\):\s*(.+)$/;
+const PROMPT_ORIG_HEADER_RE = /^Original language data/i;
+const PROMPT_NO_ORIG_RE = /^No original-language tagging available/i;
+const PROMPT_ORIG_BULLET_PREFIX_RE = /^- /;
+
+function getGroqPrimaryModel(): string {
+  return process.env.GROQ_PRIMARY_MODEL || DEFAULT_GROQ_PRIMARY_MODEL;
+}
+
+function getGroqSecondaryModel(): string {
+  return process.env.GROQ_SECONDARY_MODEL || DEFAULT_GROQ_SECONDARY_MODEL;
+}
 
 let cachedGroqClient: ReturnType<typeof createGroq> | null = null;
 let cachedGroqApiKey: string | null = null;
 
-function getGroqClient(apiKey: string): ReturnType<typeof createGroq> {
+export function getGroqClient(apiKey: string): ReturnType<typeof createGroq> {
   if (!cachedGroqClient || cachedGroqApiKey !== apiKey) {
     cachedGroqClient = createGroq({ apiKey });
     cachedGroqApiKey = apiKey;
@@ -80,7 +98,7 @@ function isAuthError(error: unknown): boolean {
 }
 
 function extractTranslation(prompt: string): string | undefined {
-  const match = prompt.match(/Requested translation:\s*([A-Z0-9-]+)/i);
+  const match = prompt.match(EXTRACT_TRANSLATION_RE);
   return match?.[1]?.trim();
 }
 
@@ -92,13 +110,13 @@ type ParsedVerse = {
 };
 
 function parseVersesFromPrompt(prompt: string): ParsedVerse[] {
-  const lines = prompt.split(/\r?\n/);
+  const lines = prompt.split(PROMPT_LINE_SPLIT_RE);
   const verses: ParsedVerse[] = [];
   let current: ParsedVerse | null = null;
   let inOriginal = false;
 
   for (const line of lines) {
-    const refMatch = line.match(/^Reference:\s*(.+)$/);
+    const refMatch = line.match(PROMPT_REF_RE);
     if (refMatch) {
       current = {
         reference: refMatch[1].trim(),
@@ -111,24 +129,24 @@ function parseVersesFromPrompt(prompt: string): ParsedVerse[] {
       continue;
     }
 
-    const textMatch = line.match(/^Text\s*\(([^)]+)\):\s*(.+)$/);
+    const textMatch = line.match(PROMPT_TEXT_RE);
     if (textMatch && current) {
       current.translation = textMatch[1].trim();
       current.text = textMatch[2].trim();
       continue;
     }
 
-    if (/^Original language data/i.test(line)) {
+    if (PROMPT_ORIG_HEADER_RE.test(line)) {
       inOriginal = true;
       continue;
     }
 
     if (inOriginal && line.trim().startsWith('- ') && current) {
-      current.original.push(line.trim().replace(/^- /, ''));
+      current.original.push(line.trim().replace(PROMPT_ORIG_BULLET_PREFIX_RE, ''));
       continue;
     }
 
-    if (/^No original-language tagging available/i.test(line) && current) {
+    if (PROMPT_NO_ORIG_RE.test(line) && current) {
       current.original.push('No original-language tagging available for this verse.');
       inOriginal = false;
       continue;
@@ -202,7 +220,9 @@ export async function generateWithFallback(
 
     if (groqApiKey) {
       const groq = getGroqClient(groqApiKey);
-      const groqModels = [GROQ_PRIMARY_MODEL, GROQ_SECONDARY_MODEL];
+      const primary = getGroqPrimaryModel();
+      const secondary = getGroqSecondaryModel();
+      const groqModels = primary === secondary ? [primary] : [primary, secondary];
 
       for (const modelName of groqModels) {
         try {
@@ -213,17 +233,22 @@ export async function generateWithFallback(
             maxOutputTokens: maxTokens,
             frequencyPenalty: 0.3,
             presencePenalty: 0.2,
+            abortSignal: typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(STREAM_TIMEOUT_MS) : undefined,
           });
 
           const chunks: string[] = [];
           for await (const chunk of (await groqStream).textStream) {
             chunks.push(chunk);
-            options.onChunk?.(chunk);
           }
 
           const text = chunks.join('');
           if (text) {
             console.log(`[llm] Using Groq: ${modelName}`);
+            if (options.onChunk) {
+              for (const chunk of chunks) {
+                await options.onChunk(chunk);
+              }
+            }
             return { type: 'content', content: text, modelUsed: `groq:${modelName}`, chunks };
           }
           // Empty output: try next model before falling back to context-only.
@@ -256,7 +281,7 @@ export async function generateWithFallback(
         });
         if (res?.response) {
           console.log('[llm] Workers AI generation succeeded');
-          options.onChunk?.(res.response);
+          await options.onChunk?.(res.response);
           return {
             type: 'content',
             content: res.response,
@@ -270,7 +295,7 @@ export async function generateWithFallback(
     }
 
     if (!groqApiKey && !options.aiBinding) {
-      throw new Error('GROQ_API_KEY missing');
+      console.error('[llm] Unexpected error: GROQ_API_KEY missing');
     }
 
     // If we reach here, both Groq models failed or were unavailable.

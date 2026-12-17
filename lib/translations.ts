@@ -2,18 +2,18 @@ import fs from 'fs';
 import path from 'path';
 import { promisify } from 'util';
 import zlib from 'zlib';
+import { getSharedBibleIndex } from './bible-index';
 
 type TranslationBook = Record<string, Record<string, string>>;
 type IndexedVerse = { text?: string };
 
 const DATA_DIR = path.join(/* turbopackIgnore: true */ process.cwd(), 'data', 'translations');
 const INDEX_PATH = path.join(/* turbopackIgnore: true */ process.cwd(), 'data', 'translations-index.json');
-const BIBLE_INDEX_PATH = path.join(/* turbopackIgnore: true */ process.cwd(), 'data', 'bible-full-index.json');
 
 const indexCache: Record<string, Record<string, string>> = {};
+const MAX_CACHED_TRANSLATION_BOOKS = 100;
 const bookCache = new Map<string, TranslationBook | null>();
 const inFlight = new Map<string, Promise<TranslationBook | null>>();
-let bibleIndexCache: Record<string, IndexedVerse> | null = null;
 const SILENT_TRANSLATION_WARNINGS = process.env.BIBLELM_SILENT_TRANSLATION_WARNINGS === '1';
 
 function sanitizeLogToken(val: unknown): string {
@@ -307,18 +307,7 @@ function loadIndexSync(): void {
 loadIndexSync();
 
 function getBibleIndex(): Record<string, IndexedVerse> {
-  if (bibleIndexCache) return bibleIndexCache;
-  try {
-    if (typeof fs.existsSync === 'function' && fs.existsSync(BIBLE_INDEX_PATH)) {
-      const raw = fs.readFileSync(BIBLE_INDEX_PATH, 'utf8');
-      bibleIndexCache = JSON.parse(raw) as Record<string, IndexedVerse>;
-      return bibleIndexCache;
-    }
-  } catch {
-    // Edge environment or file missing
-  }
-  bibleIndexCache = {};
-  return bibleIndexCache;
+  return getSharedBibleIndex();
 }
 
 function normalizeTranslation(input: string): string {
@@ -373,11 +362,15 @@ async function loadBook(translationRaw: string, bookRaw: string): Promise<Transl
         inflated = raw.toString('utf8');
       }
       const data = JSON.parse(inflated) as TranslationBook;
+      if (bookCache.size >= MAX_CACHED_TRANSLATION_BOOKS) {
+        const oldestKey = bookCache.keys().next().value;
+        if (oldestKey !== undefined) bookCache.delete(oldestKey);
+      }
       bookCache.set(key, data);
       return data;
-    } catch (error) {
+    } catch {
       warnTranslation('[translations] Translation book load failed', translation, book);
-      bookCache.set(key, null);
+      // Do not permanently cache transient parse/IO failures.
       return null;
     } finally {
       inFlight.delete(key);
@@ -447,10 +440,6 @@ export async function getTranslationVerse(
   }
   const data = await loadBook(translation, parsed.book);
   if (!data) {
-    if (normalizedTranslation === 'WEB') {
-      const indexed = getWebIndexedVerse(`${parsed.book} ${parsed.chapter}:${parsed.verse}${parsed.endVerse ? `-${parsed.endVerse}` : ''}`);
-      if (indexed) return indexed;
-    }
     warnTranslation('[translations] No translation data', normalizedTranslation, parsed.book);
     return null;
   }

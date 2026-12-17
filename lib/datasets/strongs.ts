@@ -1,13 +1,9 @@
+import type { StrongsEntry } from '../canon';
 import { loadJsonDataset, resolveDatasetPath } from './base';
 import { getDbPool } from '../db';
 import { decodeStrongsRow } from './turso-schema';
 
-export type StrongsEntry = {
-  definition?: string;
-  short_definition?: string;
-  transliteration?: string;
-  [key: string]: string | undefined;
-};
+export type { StrongsEntry };
 
 const STRONGS_DICT_PATH = resolveDatasetPath('data', 'strongs-dict.json');
 

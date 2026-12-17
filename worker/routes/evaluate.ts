@@ -1,18 +1,15 @@
-import { validateDataIntegrity } from '../../lib/validate-data';
-import { retrieveContextForQuery } from '../../lib/retrieval';
+import { retrieveContextForQuery } from '../../lib/retrieval/pipeline';
 import { generateWithFallback } from '../../lib/llm-fallback';
-import { rustScrubCitations as scrubInvalidCitations } from '../../lib/rust-bridge';
+import { scrubInvalidCitations } from '../lib/citation-scrubber';
 import { normalizeResponseContent, formatDirectScriptureResponse } from '../lib/response-normalizer';
 import { buildRetrievalPrompt, appendConversationHistory } from '../lib/prompt-builder';
 import { parseChatRequest } from '../lib/validation';
 import { classifyAndRewriteQuery } from '../lib/query-classifier';
 import { classifyAndExpand } from '../../lib/query-utils';
 import { createHash, timingSafeEqual } from 'crypto';
-import { inMemoryRateLimit } from '../../lib/rate-limit-memory';
+import { enforceRateLimit } from '../lib/rate-limit';
 import { getRateLimitKey } from '../lib/ip-utils';
-import type { RateLimitBinding, WorkerEnv } from '../types';
-
-const dataValidationPromise = validateDataIntegrity();
+import type { WorkerEnv } from '../types';
 
 const EVAL_RATE_LIMIT_WINDOW_SECONDS = 60;
 const EVAL_RATE_LIMIT_MAX_REQUESTS = 30;
@@ -26,22 +23,6 @@ function secretsMatch(provided: string, expected: string): boolean {
     return timingSafeEqual(dummy, expectedHash) && false;
   }
   return timingSafeEqual(a, b);
-}
-
-async function checkEvalRateLimit(
-  req: Request,
-  binding?: RateLimitBinding
-): Promise<boolean> {
-  const key = `eval:${getRateLimitKey(req)}`;
-  if (binding) {
-    try {
-      return (await binding.limit({ key })).success;
-    } catch (error) {
-      console.warn('[evaluate] Native rate-limit binding failed; falling back to memory.', error);
-    }
-  }
-  const result = inMemoryRateLimit(key, EVAL_RATE_LIMIT_MAX_REQUESTS, EVAL_RATE_LIMIT_WINDOW_SECONDS * 1000);
-  return result.allowed;
 }
 
 export async function handleEvaluate(req: Request, env?: WorkerEnv) {
@@ -66,7 +47,16 @@ export async function handleEvaluate(req: Request, env?: WorkerEnv) {
     }
   }
 
-  if (!(await checkEvalRateLimit(req, env?.EVALUATE_RATE_LIMIT))) {
+  const allowed = (
+    await enforceRateLimit({
+      binding: env?.EVALUATE_RATE_LIMIT,
+      key: `eval:${getRateLimitKey(req)}`,
+      maxRequests: EVAL_RATE_LIMIT_MAX_REQUESTS,
+      windowMs: EVAL_RATE_LIMIT_WINDOW_SECONDS * 1000,
+      label: 'evaluate',
+    })
+  ).allowed;
+  if (!allowed) {
     return Response.json({ error: 'Rate limit exceeded (30 req/min). Try again in 60s.' }, {
       status: 429,
       headers: { 'Cache-Control': 'no-store' },
@@ -74,8 +64,6 @@ export async function handleEvaluate(req: Request, env?: WorkerEnv) {
   }
 
   try {
-    await dataValidationPromise;
-
     let body: unknown;
     try {
       body = await req.json();
@@ -105,67 +93,55 @@ export async function handleEvaluate(req: Request, env?: WorkerEnv) {
         requestId: crypto.randomUUID(),
       }, { aiBinding: env?.AI });
     } else {
-      const [speculativeVerses, classification] = await Promise.all([
-        retrieveContextForQuery(query, requestedTranslation, undefined, {
-          requestId: crypto.randomUUID(),
-        }, { aiBinding: env?.AI }).catch((err) => {
-          console.warn('[evaluate] Speculative retrieval failed:', err);
-          return [];
-        }),
-        classifyAndRewriteQuery(query, modelHistory).catch(() => ({
-          category: 'BIBLICAL' as const,
-          searchQuery: query,
-        })),
-      ]);
+      const classification = await classifyAndRewriteQuery(query, modelHistory).catch(() => ({
+        category: 'BIBLICAL' as const,
+        searchQuery: query,
+      }));
 
       if (classification.category === 'CONVERSATIONAL' || classification.category === 'OFF_TOPIC') {
         verses = [];
         allowGeneralKnowledge = true;
-      } else if (
-        classification.category === 'BIBLICAL' &&
-        classification.searchQuery &&
-        classification.searchQuery.trim().toLowerCase() !== query.trim().toLowerCase()
-      ) {
-        verses = await retrieveContextForQuery(classification.searchQuery, requestedTranslation, undefined, {
+      } else {
+        const targetQuery = classification.searchQuery?.trim() || query;
+        verses = await retrieveContextForQuery(targetQuery, requestedTranslation, undefined, {
           requestId: crypto.randomUUID(),
         }, { aiBinding: env?.AI });
-      } else {
-        verses = speculativeVerses;
       }
     }
 
     const { intent } = classifyAndExpand(query);
-    const isDirectReference = !hasHistory && intent === 'DIRECT_REFERENCE' && verses.length > 0;
+    const { finalPrompt, includedVerses } = buildRetrievalPrompt(query, verses, requestedTranslation, {
+      allowGeneralKnowledge,
+    });
+    const isDirectReference = !hasHistory && intent === 'DIRECT_REFERENCE' && includedVerses.length > 0;
 
     let answer: string;
     let modelUsed: string;
 
     if (isDirectReference) {
       modelUsed = 'scripture-engine:instant';
-      const rawContent = formatDirectScriptureResponse(verses, requestedTranslation);
+      const rawContent = formatDirectScriptureResponse(includedVerses, requestedTranslation);
       answer = scrubInvalidCitations(
-        normalizeResponseContent(rawContent, verses),
-        verses
+        normalizeResponseContent(rawContent, includedVerses),
+        includedVerses
       );
     } else {
-      const { finalPrompt } = buildRetrievalPrompt(query, verses, requestedTranslation, {
-        allowGeneralKnowledge,
-      });
       const prompt = appendConversationHistory(finalPrompt, modelHistory);
 
       const generation = await generateWithFallback(prompt, {
         maxTokens: 900,
         temperature: 0.1,
+        aiBinding: env?.AI,
       });
 
       answer = scrubInvalidCitations(
-        normalizeResponseContent(generation.content, verses),
-        verses
+        normalizeResponseContent(generation.content, includedVerses),
+        includedVerses
       );
       modelUsed = generation.modelUsed ?? 'unknown';
     }
 
-    const contexts: string[] = verses.map((v) => {
+    const contexts: string[] = includedVerses.map((v) => {
       const lines = [`Reference: ${v.reference}`, `Text (${v.translation || requestedTranslation}): ${v.text}`];
       return lines.join('\n');
     });
@@ -173,7 +149,7 @@ export async function handleEvaluate(req: Request, env?: WorkerEnv) {
     return Response.json({
       answer,
       contexts,
-      verses: verses.map((v) => ({
+      verses: includedVerses.map((v) => ({
         reference: v.reference,
         text: v.text,
         translation: v.translation || requestedTranslation,

@@ -28,7 +28,7 @@ import { shouldRerank, rerankCandidates, RERANK_MAX_CANDIDATES } from './reranke
 import type { WorkersAiBinding } from './reranker';
 import { cloneVerses, normalizeVerses, dedupeByVerseId, escapeLikePattern, parseReferenceKey } from './verse-utils';
 import { applyTopicGuards, applyCuratedTopicalLists } from './topic-guards';
-import { rustGraphExpand as graphRagExpand } from '../rust-bridge';
+import { graphRagExpand } from './graph-rag';
 import {
   hybridSearch,
   clampTopK,
@@ -49,10 +49,22 @@ import {
 import { enrichOriginalLanguages } from './enrichment';
 import { matchPericopes, expandPericopeVerseIds } from './pericopes';
 import { TSK_CONFIG } from './types';
-import { detectMatchedTopics, isLowRetrievalConfidence } from './semantic-gate';
+import { detectMatchedTopics, isLowRetrievalConfidence } from './semantic';
 
 const DEEP_MORPHOLOGY_QUERY_REGEX =
-  /\b(hebrew|greek|aramaic|strong'?s?|morpholog|lemma|root\s*word|etymolog|original\s*(language|text|word)|interlinear|lexic)\b/i;
+  /\b(hebrew|greek|aramaic|strong'?s?|morpholog|lemma|root\s*word|etymolog|original\s*(language|text|word)|interlinear|lexic|word\s*study|literal\s*meaning|translation\s*nuance)\b/i;
+
+function buildContextCacheVersion(): string {
+  const flagBits = [
+    ENABLE_DETERMINISTIC_RERANKER ? '1' : '0',
+    ENABLE_GRAPH_RAG ? '1' : '0',
+    ENABLE_NEURAL_RERANK ? '1' : '0',
+    ENABLE_PASSAGE_RETRIEVAL ? '1' : '0',
+    ENABLE_TSK_CLUSTER_BOOST ? '1' : '0',
+    ENABLE_TOPIC_RETRIEVAL_BOOST ? '1' : '0',
+  ].join('');
+  return `${CONTEXT_CACHE_VERSION}:${flagBits}`;
+}
 
 type VerseMetadataRecord = {
   verseId?: string;
@@ -126,26 +138,20 @@ async function getVerseTopicDataset(): Promise<Map<string, Map<string, number>> 
       try {
         const raw = (await import('../../data/verse-topics.json')).default as { items?: VerseTopicRecord[] };
         const items = Array.isArray(raw?.items) ? raw.items : [];
-        const index: Record<string, Record<string, number>> = Object.create(null);
+        const index = new Map<string, Map<string, number>>();
         for (let i = 0; i < items.length; i++) {
           const item = items[i];
           if (!item.verseId || !item.topics) continue;
-          const rec: Record<string, number> = Object.create(null);
+          const rec = new Map<string, number>();
           for (let j = 0; j < item.topics.length; j++) {
             const t = item.topics[j];
-            if (t.id && t.confidence) rec[t.id.toLowerCase()] = t.confidence;
+            if (t.id && typeof t.confidence === 'number') {
+              rec.set(t.id.toLowerCase(), t.confidence);
+            }
           }
-          index[item.verseId.toUpperCase()] = rec;
+          index.set(item.verseId.toUpperCase(), rec);
         }
-        return {
-          get: (verseId: string) => {
-            const found = index[verseId];
-            if (!found) return undefined;
-            return {
-              get: (topicId: string) => found[topicId] ?? 0,
-            };
-          },
-        } as unknown as Map<string, Map<string, number>>;
+        return index;
       } catch (error) {
         verseTopicDatasetPromise = null;
         console.warn('[retrieval] verse-topics.json missing/invalid; topic boost disabled.', error);
@@ -243,12 +249,14 @@ function buildPassageSignalScores(
   return passageScores;
 }
 
-// detectMatchedTopics is now in ./semantic-gate.ts.
-// Delegating to it via a thin wrapper that fetches the topic dataset first.
-async function detectMatchedTopicsWithDataset(normalizedQuery: string): Promise<Set<string>> {
+// detectMatchedTopics lives in ./semantic; this wrapper fetches the topic dataset first.
+async function detectMatchedTopicsWithDataset(
+  normalizedQuery: string,
+  aiBinding?: WorkersAiBinding | null
+): Promise<Set<string>> {
   const topics = await getTopicDataset();
   if (!topics) return new Set();
-  return detectMatchedTopics(normalizedQuery, topics);
+  return detectMatchedTopics(normalizedQuery, topics, aiBinding);
 }
 
 // Exported for offline quality audits (lets harnesses replay the fused
@@ -386,7 +394,7 @@ function recordRetrievalMetric(
   instrumentation?.onMetric?.(metric, performance.now() - startedAt);
 }
 
-// isLowRetrievalConfidence is now in ./semantic-gate.ts.
+// isLowRetrievalConfidence lives in ./semantic.
 
 export async function retrieveContextForQuery(
   query: string,
@@ -403,9 +411,10 @@ export async function retrieveContextForQuery(
     rawBinding && typeof rawBinding.run === 'function' ? rawBinding : null;
 
   // Cache hit
-  const cached = await getCachedRetrievalContext({ query, translation, version: CONTEXT_CACHE_VERSION });
+  const contextCacheVersion = buildContextCacheVersion();
+  const cached = await getCachedRetrievalContext({ query, translation, version: contextCacheVersion });
   if (cached) {
-    return cloneVerses(normalizeVerses(dedupeByVerseId(cached)));
+    return cloneVerses(cached);
   }
 
   const topK = clampTopK();
@@ -450,7 +459,7 @@ export async function retrieveContextForQuery(
     recordRetrievalMetric(instrumentation, 'enrich_ms', enrichStartedAt);
     const deduped = dedupeByVerseId(focusedVerses);
     const normalized = normalizeVerses(deduped).slice(0, topK);
-    await setCachedRetrievalContext({ query, translation, version: CONTEXT_CACHE_VERSION }, normalized).catch(
+    await setCachedRetrievalContext({ query, translation, version: contextCacheVersion }, normalized).catch(
       (err) => console.warn('Failed to cache retrieval context', err)
     );
     return cloneVerses(normalized);
@@ -487,7 +496,7 @@ export async function retrieveContextForQuery(
         return Array.from(scoreMap.values())
           .sort((a, b) => b.rrf - a.rrf)
           .slice(0, topK * 2)
-          .map((entry) => entry.result);
+          .map((entry) => ({ ...entry.result, score: entry.rrf }));
       })()
     : hybridSearch(
         expandedQuery,
@@ -496,7 +505,7 @@ export async function retrieveContextForQuery(
       );
 
   const matchedTopicsPromise = ENABLE_TOPIC_RETRIEVAL_BOOST
-    ? detectMatchedTopicsWithDataset(normalizedQuery)
+    ? detectMatchedTopicsWithDataset(normalizedQuery, aiBinding)
     : Promise.resolve(new Set<string>());
 
   const clusterScoresPromise = getClusterBoostScores(normalizedQuery);
@@ -576,6 +585,7 @@ export async function retrieveContextForQuery(
     try {
       const headIds = finalCandidateOrder.slice(0, RERANK_MAX_CANDIDATES);
       const hydrated = await fetchVersesByIds(headIds, translation);
+      await applyTranslationOverride(hydrated, translation);
       const verseTexts = new Map(
         hydrated.map((verse) => [verse.reference.trim().toUpperCase(), verse.text])
       );
@@ -705,23 +715,26 @@ export async function retrieveContextForQuery(
     .map((id) => targetVerseMap.get(id.trim().toUpperCase()))
     .filter((v): v is VerseContext => Boolean(v));
 
-  let verses: VerseContext[] = [...batchExpanded, ...remainingVerses];
+  const primaryById = new Map<string, VerseContext>();
+  for (const id of expansionIds) {
+    const v = targetVerseMap.get(id.trim().toUpperCase());
+    if (v) primaryById.set(v.reference.trim().toUpperCase(), v);
+  }
+  const primaryVersesOrdered = Array.from(primaryById.values());
+  const windowPadding = batchExpanded.filter(
+    (v) => !primaryById.has(v.reference.trim().toUpperCase())
+  );
+
+  // Preserve ranked hit order: focal hits, remaining ranked hits, then window padding.
+  let verses: VerseContext[] = [...primaryVersesOrdered, ...remainingVerses, ...windowPadding];
 
   if (passageVerses.length > 0) {
     const byRef = new Map(verses.map((v) => [v.reference.trim().toUpperCase(), v]));
     for (const verse of passageVerses) {
-      byRef.set(verse.reference.trim().toUpperCase(), verse);
+      const key = verse.reference.trim().toUpperCase();
+      if (!byRef.has(key)) byRef.set(key, verse);
     }
-    const directRefSet = new Set(directRefIds.map((id) => id.trim().toUpperCase()));
-    const ordered = Array.from(byRef.values()).sort((a, b) => {
-      const aRef = a.reference.trim().toUpperCase();
-      const bRef = b.reference.trim().toUpperCase();
-      const aDirect = directRefSet.has(aRef) ? 1 : 0;
-      const bDirect = directRefSet.has(bRef) ? 1 : 0;
-      if (aDirect !== bDirect) return bDirect - aDirect;
-      return aRef.localeCompare(bRef);
-    });
-    verses = ordered;
+    verses = Array.from(byRef.values());
   }
 
   recordRetrievalMetric(instrumentation, 'fetch_verses_db_ms', fetchVersesStartedAt);
@@ -743,7 +756,14 @@ export async function retrieveContextForQuery(
     const apiFetchStartedAt = performance.now();
     try {
       const apiVerses = await retrieveContextViaApis(normalizedQuery, translation, debugState);
-      verses = [...verses, ...apiVerses];
+      const existingRefs = new Set(verses.map((v) => v.reference.trim().toUpperCase()));
+      for (const apiVerse of apiVerses) {
+        const key = apiVerse.reference.trim().toUpperCase();
+        if (!existingRefs.has(key)) {
+          existingRefs.add(key);
+          verses.push(apiVerse);
+        }
+      }
     } catch (error) {
       console.warn('API retrieval failed; continuing with available verses', error);
     } finally {
@@ -752,12 +772,14 @@ export async function retrieveContextForQuery(
   }
 
   const source = shouldUseApiFallback ? 'api_fallback' : 'db';
-  const postProcessed = applyCuratedTopicalLists(
-    normalizedQuery,
-    applyTopicGuards(normalizedQuery, verses, debugState, source),
-    debugState,
-    source
-  );
+  const postProcessed = shouldUseApiFallback
+    ? verses
+    : applyCuratedTopicalLists(
+        normalizedQuery,
+        applyTopicGuards(normalizedQuery, verses, debugState, source),
+        debugState,
+        source
+      );
 
   attachIndexedOriginals(postProcessed);
   const enrichStartedAt = performance.now();
@@ -784,6 +806,6 @@ export async function retrieveContextForQuery(
     logRetrievalDiagnostics(debugState, { translation, domain, topK, finalVerses: normalized });
   }
 
-  await setCachedRetrievalContext({ query, translation, version: CONTEXT_CACHE_VERSION }, normalized);
+  await setCachedRetrievalContext({ query, translation, version: contextCacheVersion }, normalized);
   return cloneVerses(normalized);
 }

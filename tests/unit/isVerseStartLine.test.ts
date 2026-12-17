@@ -4,7 +4,8 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { isVerseStartLine, partitionStreamingBlocks } from '@/components/Message';
+import { extractReference, isVerseStartLine, partitionStreamingBlocks } from '@/components/Message';
+import { parseStudyRef } from '@/lib/study-utils';
 
 // ---------------------------------------------------------------------------
 // True verse lines — should return true
@@ -146,5 +147,38 @@ describe('partitionStreamingBlocks', () => {
 
   it('handles empty input', () => {
     expect(partitionStreamingBlocks([])).toEqual({ terminated: [], pending: [] });
+  });
+});
+// ---------------------------------------------------------------------------
+// extractReference — must not swallow prose before a real reference.
+// ---------------------------------------------------------------------------
+describe('extractReference', () => {
+  const block = (referenceLine: string) => [
+    '- "For God so loved the world..."',
+    referenceLine,
+  ];
+  it('extracts canonical codes, full names, and numbered books', () => {
+    expect(extractReference(block('- **JHN 3:16 (BSB)**'))).toBe('JHN 3:16');
+    expect(extractReference(block('- **Genesis 1:1**'))).toBe('Genesis 1:1');
+    expect(extractReference(block('- **1 Cor 13:4 (BSB)**'))).toBe('1 Cor 13:4');
+    expect(extractReference(block('- **Song of Solomon 1:1**'))).toBe('Song of Solomon 1:1');
+  });
+  it('does not capture leading prose such as "See" or "Read in"', () => {
+    expect(extractReference(block('See John 3:16'))).toBe('John 3:16');
+    expect(extractReference(block('Read in John 3:16'))).toBe('John 3:16');
+    expect(extractReference(block('Read in 1 John 3:16'))).toBe('1 John 3:16');
+    expect(extractReference(block('Read Song of Songs 1:1'))).toBe('Song of Songs 1:1');
+  });
+  it('normalizes en-dash ranges and produces references the study pane can parse', () => {
+    const ref = extractReference(block('- **JHN 3:16\u201318**'));
+    expect(ref).toBe('JHN 3:16-18');
+    expect(parseStudyRef(ref as string)).toEqual({ book: 'JHN', chapter: 3, verse: 16, endVerse: 18 });
+    for (const sample of ['John 3:16', '1 John 3:16', 'Song of Solomon 1:1']) {
+      expect(parseStudyRef(extractReference(block(sample)) as string)).not.toBeNull();
+    }
+  });
+  it('returns null when no valid reference is present', () => {
+    expect(extractReference(block('Read grace 3:16'))).toBeNull();
+    expect(extractReference(block('No reference here'))).toBeNull();
   });
 });

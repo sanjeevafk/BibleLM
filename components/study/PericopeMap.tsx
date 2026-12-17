@@ -1,10 +1,8 @@
 import React from 'react';
-import {
-  buildPericopeSegments,
-  type PericopeLike,
-} from '@/lib/study-utils';
+import type { Pericope } from '@/lib/canon';
+import { buildPericopeSegments } from '@/lib/study-utils';
 
-type PericopeMapProps<T extends PericopeLike = PericopeLike> = {
+type PericopeMapProps<T extends Pericope = Pericope> = {
   pericopes: T[];
   totalVerses: number;
   activePericopeId?: string;
@@ -17,7 +15,7 @@ type PericopeMapProps<T extends PericopeLike = PericopeLike> = {
  * reflect `(endVerse - startVerse + 1) / totalChapterVerses`. Clicking a
  * segment scrolls the parallel grid to that passage.
  */
-export function PericopeMap<T extends PericopeLike = PericopeLike>({
+export const PericopeMap = React.memo(function PericopeMap<T extends Pericope = Pericope>({
   pericopes,
   totalVerses,
   activePericopeId,
@@ -71,7 +69,7 @@ export function PericopeMap<T extends PericopeLike = PericopeLike>({
               aria-pressed={segment.pericope ? isActive : undefined}
               data-kind={segment.pericope ? 'pericope' : 'gap'}
               onClick={() => onSelectPericope?.(segment.pericope)}
-              style={{ flexGrow: Math.max(segment.widthPct, 4), flexBasis: 0, minWidth: 44 }}
+              style={{ flexGrow: Math.max(segment.widthPct, 4), flexBasis: 0 }}
               className={`study-map__segment${containsFocus ? ' is-focus' : ''}`}
             >
               <span>
@@ -91,4 +89,4 @@ export function PericopeMap<T extends PericopeLike = PericopeLike>({
       )}
     </div>
   );
-}
+});

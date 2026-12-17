@@ -5,9 +5,8 @@
  */
 
 import type { DbPool } from '../db';
-import fs from 'fs';
-import path from 'path';
 import { ensureDbReady, getDbPool } from '../db';
+import { getSharedBibleIndex } from '../bible-index';
 import {
   fetchVerseTextWithFallback,
   type VerseContext,
@@ -19,8 +18,6 @@ import { applyTopicGuards, applyCuratedTopicalLists } from './topic-guards';
 import { enrichOriginalLanguages } from './enrichment';
 import { getBM25Engine } from './search';
 import type { RetrievalDebugState } from './types';
-
-let bibleIndexCache: Record<string, VerseContext> | null = null;
 
 function shouldUseDb(): boolean {
   if (process.env.BIBLELM_DISABLE_DB === '1') return false;
@@ -34,28 +31,14 @@ function shouldUseExternalFallback(): boolean {
   return process.env.BIBLELM_DISABLE_EXTERNAL_FALLBACK !== '1';
 }
 
-function getBibleIndexPath(): string {
-  return path.join(/* turbopackIgnore: true */ process.cwd(), 'data', 'bible-full-index.json');
-}
-
 function getBibleIndex(): Record<string, VerseContext> {
-  if (bibleIndexCache) return bibleIndexCache;
-  try {
-    const indexPath = getBibleIndexPath();
-    if (typeof fs.existsSync === 'function' && fs.existsSync(indexPath)) {
-      const raw = fs.readFileSync(indexPath, 'utf8');
-      bibleIndexCache = JSON.parse(raw) as Record<string, VerseContext>;
-      return bibleIndexCache;
-    }
-  } catch {
-    // Edge environment or file missing
-  }
-  bibleIndexCache = {};
-  return bibleIndexCache;
+  return getSharedBibleIndex();
 }
 
 const DIRECT_REF_REGEX =
-  /\b(?:([1-3])\s*)?(Gen|Exo|Lev|Num|Deu|Jos|Jdg|Rut|Sa|Ki|Ch|Ezr|Neh|Est|Job|Ps|Pro|Ecc|Song|Isa|Jer|Lam|Eze|Ezk|Dan|Hos|Joe|Amo|Oba|Jon|Mic|Nah|Hab|Zep|Hag|Zec|Mal|Mat|Mrk|Luk|Joh|Jhn|Jn|Act|Rom|Cor|Gal|Eph|Phil|Phm|Col|The|Tim|Tit|Heb|Jas|Pet|Jude|Rev)[a-z]*\s+(\d+)(?::(\d+)(?:\s*-\s*(\d+))?)?\b/gi;
+  /\b(?:([1-3])\s*)?(Song(?:\s+of\s+(?:Solomon|Songs))?|Philemon|Philippians|Gen|Exo|Lev|Num|Deu|Jos|Jdg|Rut|Sa|Ki|Ch|Ezr|Neh|Est|Job|Ps|Pro|Ecc|Isa|Jer|Lam|Eze|Ezk|Dan|Hos|Joe|Amo|Oba|Jon|Mic|Nah|Hab|Zep|Hag|Zec|Mal|Mat|Mrk|Luk|Joh|Jhn|Jn|Act|Rom|Cor|Gal|Eph|Phil|Phm|Col|The|Tim|Tit|Heb|Jas|Pet|Jude|Rev)[a-z]*\s+(\d+)(?::(\d+)(?:\s*-\s*(\d+))?)?\b/gi;
+
+const SINGLE_CHAPTER_BOOKS = new Set(['OBA', 'PHM', '2JN', '3JN', 'JUD']);
 
 const DIRECT_REF_BOOK_MAP: Record<string, string> = {
   // Law
@@ -64,7 +47,7 @@ const DIRECT_REF_BOOK_MAP: Record<string, string> = {
   'JOS': 'JOS', 'JDG': 'JDG', 'RUT': 'RUT', '1SA': '1SA', '2SA': '2SA', '1KI': '1KI', '2KI': '2KI',
   '1CH': '1CH', '2CH': '2CH', 'EZR': 'EZR', 'NEH': 'NEH', 'EST': 'EST',
   // Wisdom
-  'JOB': 'JOB', 'PSA': 'PSA', 'PRO': 'PRO', 'ECC': 'ECC', 'SNG': 'SNG',
+  'JOB': 'JOB', 'PSA': 'PSA', 'PRO': 'PRO', 'ECC': 'ECC', 'SNG': 'SNG', 'SON': 'SNG',
   // Prophets
   'ISA': 'ISA', 'JER': 'JER', 'LAM': 'LAM', 'EZK': 'EZK', 'EZE': 'EZK', 'DAN': 'DAN',
   'HOS': 'HOS', 'JOL': 'JOL', 'JOE': 'JOL', 'AMO': 'AMO', 'OBA': 'OBA', 'JON': 'JON',
@@ -97,28 +80,36 @@ export function extractDirectReferences(
   DIRECT_REF_REGEX.lastIndex = 0;
   while ((match = DIRECT_REF_REGEX.exec(query)) !== null) {
     const num = match[1] || '';
-    const namePart = match[2].toUpperCase().substring(0, 3);
-    
-    // Attempt lookup with prefix + 3-char name (e.g. '1CO')
-    // Fallback to name alone if no numeric prefix found (e.g. 'GEN')
-    const key = (num + namePart).trim();
-    let bookCode = DIRECT_REF_BOOK_MAP[key] || DIRECT_REF_BOOK_MAP[namePart] || key;
+    const rawName = match[2].toLowerCase();
+    let bookCode: string;
 
-    // Handle the case where prefix was provided but not in key (e.g. "2 Samuel" -> num=2, namePart=SAM -> key=2SAM)
-    // bookMap['2SAM'] is not there, so it falls back to bookMap['SAM'] ('1SA') then we override '1' with '2'.
-    if (num && bookCode && bookCode.length === 3 && /^[123]/.test(bookCode)) {
-      bookCode = num + bookCode.substring(1);
-    } else if (num && bookCode && !/^[123]/.test(bookCode)) {
-      // e.g. "1 John" -> num=1, namePart=JOH -> bookMap['JOH']='JHN' -> result '1JHN'
-      // We check if a numbered variant exists in our map (like 1JOH -> 1JN)
-      const numberedKey = num + bookCode;
-      bookCode = DIRECT_REF_BOOK_MAP[numberedKey] || (num + bookCode);
+    if (rawName.startsWith('philemon')) {
+      bookCode = 'PHM';
+    } else if (rawName.startsWith('philippians')) {
+      bookCode = 'PHP';
+    } else if (rawName.startsWith('song')) {
+      bookCode = 'SNG';
+    } else {
+      const namePart = match[2].toUpperCase().substring(0, 3);
+      const key = (num + namePart).trim();
+      bookCode = DIRECT_REF_BOOK_MAP[key] || DIRECT_REF_BOOK_MAP[namePart] || key;
+
+      if (num && bookCode && bookCode.length === 3 && /^[123]/.test(bookCode)) {
+        bookCode = num + bookCode.substring(1);
+      } else if (num && bookCode && !/^[123]/.test(bookCode)) {
+        const numberedKey = num + bookCode;
+        bookCode = DIRECT_REF_BOOK_MAP[numberedKey] || (num + bookCode);
+      }
     }
+
+    const firstNum = parseInt(match[3], 10);
+    const hasExplicitVerse = Boolean(match[4]);
+    const isSingleChapterOmittedVerse = !hasExplicitVerse && SINGLE_CHAPTER_BOOKS.has(bookCode);
 
     results.push({
       book: bookCode,
-      chapter: parseInt(match[3], 10),
-      verse: match[4] ? parseInt(match[4], 10) : 1,
+      chapter: isSingleChapterOmittedVerse ? 1 : firstNum,
+      verse: hasExplicitVerse ? parseInt(match[4], 10) : (isSingleChapterOmittedVerse ? firstNum : 1),
       endVerse: match[5] ? parseInt(match[5], 10) : undefined,
     });
   }
@@ -136,59 +127,30 @@ async function fetchVersesByRefs(
   translation: string
 ): Promise<VerseContext[]> {
   if (refs.length === 0) return [];
-
-  // Turso / SQLite fast edge path
-  if (process.env.TURSO_DATABASE_URL) {
-    try {
-      const ids = refs.map((r) => `${r.book} ${r.chapter}:${r.verse}`);
-      const placeholders = ids.map(() => '?').join(', ');
-      const res = await pool.query<{
-        id: string;
-        text: string;
-      }>(`SELECT id, text FROM verses WHERE id IN (${placeholders})`, ids);
-
-      if (res.rows.length > 0) {
-        return res.rows.map((row) => ({
-          reference: row.id,
-          translation: translation || 'BSB',
-          text: row.text,
-          original: [],
-        }));
-      }
-    } catch (err) {
-      console.warn('[verse-fetch] Turso query failed; attempting fallback path', err);
-    }
+  // Turso `verses` stores canonical BSB only. Never return BSB text mislabeled
+  // as another requested translation.
+  if (translation.trim().toUpperCase() !== 'BSB') {
+    return [];
   }
 
-  const values: Array<string | number> = [translation];
-  const tuples: string[] = [];
-  refs.forEach((ref, index) => {
-    const base = index * 3;
-    tuples.push(`($${base + 2}::text, $${base + 3}::int, $${base + 4}::int)`);
-    values.push(ref.book, ref.chapter, ref.verse);
-  });
+  try {
+    const ids = refs.map((r) => `${r.book} ${r.chapter}:${r.verse}`);
+    const placeholders = ids.map(() => '?').join(', ');
+    const res = await pool.query<{
+      id: string;
+      text: string;
+    }>(`SELECT id, text FROM verses WHERE id IN (${placeholders})`, ids);
 
-  const result = await pool.query<{
-    book: string;
-    chapter: number;
-    verse: number;
-    text: string;
-    translation: string;
-  }>(
-    `WITH refs(book, chapter, verse) AS (VALUES ${tuples.join(', ')})
-     SELECT v.book, v.chapter, v.verse, v.text, v.translation
-     FROM verses v
-     JOIN refs r ON v.book = r.book AND v.chapter = r.chapter AND v.verse = r.verse
-     WHERE v.translation = $1;`,
-    values,
-  );
-
-  return result.rows.map((row) => ({
-    reference: `${row.book} ${row.chapter}:${row.verse}`,
-    translation: row.translation,
-    text: row.text,
-    original: [],
-  }));
+    return res.rows.map((row) => ({
+      reference: row.id,
+      translation: 'BSB',
+      text: row.text,
+      original: [],
+    }));
+  } catch (err) {
+    console.warn('[verse-fetch] Turso query failed; falling back to local/API', err);
+    return [];
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -294,13 +256,14 @@ export async function fetchVersesByIds(verseIds: string[], translation: string):
         if (pool) {
           const rows = await fetchVersesByRefs(pool, refs, trans);
           for (const row of rows) {
+            if (row.translation !== trans) continue;
             const key = `${row.reference.trim().toUpperCase()}:${trans}`;
             if (verseContextCache.size >= MAX_CACHED_VERSES) {
               const oldestKey = verseContextCache.keys().next().value;
               if (oldestKey !== undefined) verseContextCache.delete(oldestKey);
             }
             verseContextCache.set(key, row);
-            byId.set(row.reference.trim().toUpperCase(), row);
+            byId.set(row.reference.trim().toUpperCase(), { ...row, original: [...row.original] });
           }
         }
       } catch (error) {
@@ -365,6 +328,7 @@ export async function applyTranslationOverride(verses: VerseContext[], translati
 export function attachIndexedOriginals(verses: VerseContext[]): void {
   const index = getBibleIndex();
   for (const verse of verses) {
+    if (verse.original && verse.original.length > 0) continue;
     const indexed = index[verse.reference];
     if (indexed?.original && indexed.original.length > 0) {
       verse.original = indexed.original.map((orig) => ({ ...orig }));
@@ -494,10 +458,10 @@ export async function fetchPassageWindowCandidates(
     const result = await pool.query<{
       passage_id: string;
       anchor_verse: string;
-      verse_ids: string[];
+      verse_ids: string[] | string;
       vote_total?: number | null;
     }>(
-      `SELECT passage_id, anchor_verse, verse_ids, 0::int as vote_total
+      `SELECT passage_id, anchor_verse, verse_ids, 0 as vote_total
        FROM passage_windows
        WHERE lower(text) LIKE $1 ESCAPE '\\'
        ORDER BY passage_id
@@ -505,12 +469,15 @@ export async function fetchPassageWindowCandidates(
       [q, maxCandidates]
     );
 
-    return result.rows.map((row, index) => ({
-      passageId: row.passage_id,
-      anchorVerse: row.anchor_verse,
-      verseIds: (row.verse_ids ?? []).map((id) => String(id).toUpperCase()),
-      score: Math.max(0.01, 1 - (index / Math.max(result.rows.length, 1))),
-    }));
+    return result.rows.map((row, index) => {
+      const rawIds = typeof row.verse_ids === 'string' ? JSON.parse(row.verse_ids) : row.verse_ids;
+      return {
+        passageId: row.passage_id,
+        anchorVerse: row.anchor_verse,
+        verseIds: (Array.isArray(rawIds) ? rawIds : []).map((id) => String(id).toUpperCase()),
+        score: Math.max(0.01, 1 - (index / Math.max(result.rows.length, 1))),
+      };
+    });
   } catch (error) {
     console.warn('[retrieval] Passage candidate query failed; skipping passage retrieval.', error);
     return [];

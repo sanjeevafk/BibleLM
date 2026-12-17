@@ -160,7 +160,7 @@ const TOPIC_GUARDS: Record<string, TopicGuard> = {
       { reference: 'EXO 20:7', text: 'You shall not take the name of the LORD your God in vain, for the LORD will not hold anyone guiltless who misuses his name.', translation: 'BSB', original: [] },
       { reference: 'LEV 24:16', text: 'Anyone who blasphemes the name of the LORD is to be put to death. The entire assembly must stone them. Whether foreigner or native-born, when they blaspheme the Name they are to be put to death.', translation: 'BSB', original: [] },
       { reference: 'MAT 12:31-32', text: 'And so I tell you, every kind of sin and slander can be forgiven, but blasphemy against the Spirit will not be forgiven. Anyone who speaks a word against the Son of Man will be forgiven, but anyone who speaks against the Holy Spirit will not be forgiven, either in this age or in the age to come.', translation: 'BSB', original: [] },
-      { reference: 'MAR 3:28-29', text: 'Truly I tell you, people can be forgiven all their sins and every slander they utter, but whoever blasphemes against the Holy Spirit will never be forgiven; they are guilty of an eternal sin.', translation: 'BSB', original: [] },
+      { reference: 'MRK 3:28-29', text: 'Truly I tell you, people can be forgiven all their sins and every slander they utter, but whoever blasphemes against the Holy Spirit will never be forgiven; they are guilty of an eternal sin.', translation: 'BSB', original: [] },
     ],
     excludePatterns: ['praise', 'worship', 'glorify'],
   },
@@ -298,6 +298,19 @@ const CURATED_TOPICAL_LISTS: Record<string, CuratedTopicalList> = {
 // Public functions
 // ---------------------------------------------------------------------------
 
+const GUARD_REGEXP_ESCAPE_RE = /[.*+?^${}()|[\]\\]/g;
+const guardPatternCache = new Map<string, RegExp>();
+
+function matchesBoundaryTerm(text: string, term: string): boolean {
+  let pattern = guardPatternCache.get(term);
+  if (!pattern) {
+    const escaped = term.replace(GUARD_REGEXP_ESCAPE_RE, '\\$&');
+    pattern = new RegExp(`\\b${escaped}\\b`, 'i');
+    guardPatternCache.set(term, pattern);
+  }
+  return pattern.test(text);
+}
+
 /**
  * Applies topic guard logic — prepends priority verses and filters excluded patterns.
  */
@@ -308,8 +321,8 @@ export function applyTopicGuards(
   source: 'api_fallback' | 'db' = 'api_fallback'
 ): VerseContext[] {
   const normalizedQuery = query.toLowerCase();
-  let priorityToPrepend: VerseContext[] = [];
-  let combinedExclusions: string[] = [];
+  const priorityToPrepend: VerseContext[] = [];
+  const combinedExclusions: string[] = [];
   const matchedGuards: Array<{
     guard: string;
     priority_refs: string[];
@@ -318,7 +331,7 @@ export function applyTopicGuards(
   }> = [];
 
   for (const [guardKey, guard] of Object.entries(TOPIC_GUARDS)) {
-    if (guard.keywords.some((k) => normalizedQuery.includes(k))) {
+    if (guard.keywords.some((k) => matchesBoundaryTerm(normalizedQuery, k))) {
       const guardPriorityRefs: string[] = [];
 
       guard.priority.forEach((pv) => {
@@ -365,8 +378,7 @@ export function applyTopicGuards(
 
   const filteredRetrieved = verses.filter((v) => {
     const isAlreadyPriority = priorityRefs.includes(v.reference);
-    const lowerText = v.text.toLowerCase();
-    const exclusionPatterns = combinedExclusions.filter((pattern) => lowerText.includes(pattern));
+    const exclusionPatterns = combinedExclusions.filter((pattern) => matchesBoundaryTerm(v.text, pattern));
     const isExcluded = exclusionPatterns.length > 0;
 
     if (debugState) {
@@ -438,7 +450,7 @@ export function applyCuratedTopicalLists(
         addRetrievalStageTrace(debugState, {
           stage: 'curation', action: 'applied', source, list: key, mode: 'prepend',
           curated_refs: curatedRefs,
-          displaced_refs: verses.map((v) => v.reference).filter((r) => curatedRefs.includes(r)),
+          displaced_refs: verses.map((v) => v.reference).filter((r) => !curatedRefs.includes(r)),
         });
         clonedCuratedVerses.forEach((verse) => {
           addDecisionTrace(debugState, verse.reference, `curation:prepended:${key}`);

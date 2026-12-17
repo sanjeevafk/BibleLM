@@ -5,6 +5,8 @@
 
 import { isIP } from 'net';
 
+const IPV4_WITH_PORT_RE = /^(\d{1,3}(?:\.\d{1,3}){3}):\d+$/;
+
 function normalizeIpCandidate(candidate: string | null | undefined): string | null {
   if (!candidate) return null;
   let value = candidate.trim();
@@ -21,20 +23,19 @@ function normalizeIpCandidate(candidate: string | null | undefined): string | nu
     value = value.slice(1, value.indexOf(']'));
   }
 
-  // Strip port from IPv4 "1.2.3.4:1234".
-  const ipv4WithPortMatch = value.match(/^(\d{1,3}(?:\.\d{1,3}){3}):\d+$/);
-  if (ipv4WithPortMatch) {
-    value = ipv4WithPortMatch[1];
-  }
+  // Remove IPv6 scope zone, e.g. "fe80::1%eth0".
+  value = value.split('%')[0];
 
-  // Normalize IPv4-mapped IPv6 "::ffff:1.2.3.4".
-  const lowerValue = value.toLowerCase();
-  if (lowerValue.startsWith('::ffff:')) {
+  // Normalize IPv4-mapped IPv6 "::ffff:1.2.3.4" (including "::ffff:1.2.3.4:443").
+  if (value.toLowerCase().startsWith('::ffff:')) {
     value = value.slice(7); // '::ffff:'.length === 7
   }
 
-  // Remove IPv6 scope zone, e.g. "fe80::1%eth0".
-  value = value.split('%')[0];
+  // Strip port from IPv4 "1.2.3.4:1234".
+  const ipv4WithPortMatch = value.match(IPV4_WITH_PORT_RE);
+  if (ipv4WithPortMatch) {
+    value = ipv4WithPortMatch[1];
+  }
 
   return isIP(value) !== 0 ? value.toLowerCase() : null;
 }

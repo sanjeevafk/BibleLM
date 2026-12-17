@@ -12,25 +12,28 @@ function parseCacheTtl(envValue: string | undefined, fallbackSeconds: number): n
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallbackSeconds;
 }
 
-export const RESPONSE_CACHE_TTL_SECONDS = parseCacheTtl(
-  process.env.RESPONSE_CACHE_TTL,
-  DEFAULT_RESPONSE_CACHE_TTL_SECONDS
-);
-export const RETRIEVAL_CACHE_TTL_SECONDS = parseCacheTtl(
-  process.env.RETRIEVAL_CACHE_TTL,
-  DEFAULT_RETRIEVAL_CACHE_TTL_SECONDS
-);
-export const EMBEDDING_CACHE_TTL_SECONDS = parseCacheTtl(
-  process.env.EMBEDDING_CACHE_TTL,
-  DEFAULT_EMBEDDING_CACHE_TTL_SECONDS
-);
+function getResponseCacheTtlSeconds(): number {
+  return parseCacheTtl(process.env.RESPONSE_CACHE_TTL, DEFAULT_RESPONSE_CACHE_TTL_SECONDS);
+}
+
+function getRetrievalCacheTtlSeconds(): number {
+  return parseCacheTtl(process.env.RETRIEVAL_CACHE_TTL, DEFAULT_RETRIEVAL_CACHE_TTL_SECONDS);
+}
+
+function getEmbeddingCacheTtlSeconds(): number {
+  return parseCacheTtl(process.env.EMBEDDING_CACHE_TTL, DEFAULT_EMBEDDING_CACHE_TTL_SECONDS);
+}
+
+export const RESPONSE_CACHE_TTL_SECONDS = getResponseCacheTtlSeconds();
+export const RETRIEVAL_CACHE_TTL_SECONDS = getRetrievalCacheTtlSeconds();
+export const EMBEDDING_CACHE_TTL_SECONDS = getEmbeddingCacheTtlSeconds();
 
 export type CachedChatResponse = {
   verses: VerseContext[];
-  context: string;
-  prompt: string;
   response: string;
   modelUsed?: string;
+  context?: string;
+  prompt?: string;
 };
 
 type EmbeddingCacheKeyInput = {
@@ -56,13 +59,15 @@ const MAX_CACHE_KEY_QUERY_CHARS = 200;
 const NORMALIZE_WHITESPACE_RE = /\s+/g;
 const REF_SPACING_COLON_RE = /\b([a-z]+)\s*(\d+)\s*:\s*(\d+)\b/gi;
 const REF_SPACING_SPACE_RE = /\b([a-z]+)\s*(\d+)\s+(\d+)\b/gi;
+const EXPLICIT_VERSE_REF_RE = /\d+\s*:\s*\d+|\b(?:[1-3]\s*)?[a-z]+\s+\d+\s+\d+\b/i;
+const EXPLANATION_CUE_RE = /\b(?:mean|means|meaning|explain|explains|understand|context|why|how|interpret|significance)\b/i;
 const PURE_REF_QUERY_RE =
-  /^(?:what (?:is|does|are)|read|show me|look up|give me|tell me|verse)?\s*[a-z0-9\s:]+(?:\s+say)?$/i;
+  /^(?:(?:read|show me|look up|give me|tell me|verse)\s+)?(?:[1-3]\s*)?[a-z]+(?:\s+of\s+[a-z]+)?\s+\d+(?::\d+|\s+\d+)$/i;
 
-function normalizeCacheQuery(query: string): { normalized: string; hash: string } {
+function normalizeCacheQuery(query: string): { full: string; normalized: string; hash: string } {
   let cleaned = query.trim().replace(NORMALIZE_WHITESPACE_RE, ' ').toLowerCase();
 
-  if (cleaned.length <= 80) {
+  if (cleaned.length <= 80 && !EXPLANATION_CUE_RE.test(cleaned) && EXPLICIT_VERSE_REF_RE.test(cleaned)) {
     const formattedRefSpacing = cleaned
       .replace(REF_SPACING_COLON_RE, '$1 $2:$3')
       .replace(REF_SPACING_SPACE_RE, '$1 $2:$3');
@@ -78,15 +83,15 @@ function normalizeCacheQuery(query: string): { normalized: string; hash: string 
   }
 
   const normalized = cleaned.slice(0, MAX_CACHE_KEY_QUERY_CHARS);
-  const hash = crypto.createHash('sha256').update(normalized).digest('hex').slice(0, 16);
-  return { normalized, hash };
+  const hash = crypto.createHash('sha256').update(cleaned).digest('hex').slice(0, 16);
+  return { full: cleaned, normalized, hash };
 }
 
 function buildCacheKey({ query, translation, model, historyHash }: CacheKeyInput): string {
-  const { normalized } = normalizeCacheQuery(query);
+  const { full } = normalizeCacheQuery(query);
   const normalizedTranslation = (translation || 'BSB').trim().toUpperCase();
   const normalizedModel = (model || '').trim().toLowerCase();
-  const input = `${normalized}\u0000${normalizedTranslation}\u0000${normalizedModel}${historyHash ? `\u0000${historyHash}` : ''}`;
+  const input = `${full}\u0000${normalizedTranslation}\u0000${normalizedModel}${historyHash ? `\u0000${historyHash}` : ''}`;
   return crypto.createHash('sha256').update(input).digest('hex');
 }
 
@@ -140,7 +145,9 @@ function getL1CacheValue<T>(key: string): T | null {
 }
 
 function setL1CacheValue<T>(key: string, value: T, ttlSeconds: number): void {
-  if (l1MemoryCache.size >= L1_MAX_ENTRIES) {
+  if (l1MemoryCache.has(key)) {
+    l1MemoryCache.delete(key);
+  } else if (l1MemoryCache.size >= L1_MAX_ENTRIES) {
     const oldestKey = l1MemoryCache.keys().next().value;
     if (oldestKey !== undefined) {
       l1MemoryCache.delete(oldestKey);
@@ -156,7 +163,7 @@ function createSyntheticCacheKey(key: string): Request {
   return new Request(CACHE_URL_PREFIX + encodeURIComponent(key));
 }
 
-async function readCacheValue<T>(key: string, label: string): Promise<T | null> {
+async function readCacheValue<T>(key: string, label: string, fallbackTtlSeconds: number): Promise<T | null> {
   const l1Hit = getL1CacheValue<T>(key);
   if (l1Hit !== null) return l1Hit;
 
@@ -167,7 +174,7 @@ async function readCacheValue<T>(key: string, label: string): Promise<T | null> 
     const response = await cache.match(createSyntheticCacheKey(key));
     if (!response) return null;
     const value = (await response.json()) as T;
-    setL1CacheValue(key, value, 3600);
+    setL1CacheValue(key, value, fallbackTtlSeconds);
     return value;
   } catch (error) {
     console.warn(`[cache] ${label} read failed; continuing without cache.`, error);
@@ -200,14 +207,14 @@ async function writeCacheValue<T>(
 }
 
 export async function getCachedResponse(input: CacheKeyInput): Promise<CachedChatResponse | null> {
-  return readCacheValue<CachedChatResponse>(buildCacheKey(input), 'response');
+  return readCacheValue<CachedChatResponse>(buildCacheKey(input), 'response', getResponseCacheTtlSeconds());
 }
 
 export async function setCachedResponse(
   input: CacheKeyInput,
   value: CachedChatResponse
 ): Promise<void> {
-  await writeCacheValue(buildCacheKey(input), value, RESPONSE_CACHE_TTL_SECONDS, 'response');
+  await writeCacheValue(buildCacheKey(input), value, getResponseCacheTtlSeconds(), 'response');
 }
 
 export async function getCachedRetrievalContext(
@@ -215,7 +222,8 @@ export async function getCachedRetrievalContext(
 ): Promise<VerseContext[] | null> {
   return readCacheValue<VerseContext[]>(
     buildRetrievalContextCacheKey(input),
-    'retrieval context'
+    'retrieval context',
+    getRetrievalCacheTtlSeconds()
   );
 }
 
@@ -226,13 +234,17 @@ export async function setCachedRetrievalContext(
   await writeCacheValue(
     buildRetrievalContextCacheKey(input),
     value,
-    RETRIEVAL_CACHE_TTL_SECONDS,
+    getRetrievalCacheTtlSeconds(),
     'retrieval context'
   );
 }
 
 export async function getCachedEmbedding(input: EmbeddingCacheKeyInput): Promise<number[] | null> {
-  return readCacheValue<number[]>(buildEmbeddingCacheKey(input), 'embedding');
+  return readCacheValue<number[]>(
+    buildEmbeddingCacheKey(input),
+    'embedding',
+    getEmbeddingCacheTtlSeconds()
+  );
 }
 
 export async function setCachedEmbedding(
@@ -242,7 +254,7 @@ export async function setCachedEmbedding(
   await writeCacheValue(
     buildEmbeddingCacheKey(input),
     embedding,
-    EMBEDDING_CACHE_TTL_SECONDS,
+    getEmbeddingCacheTtlSeconds(),
     'embedding'
   );
 }

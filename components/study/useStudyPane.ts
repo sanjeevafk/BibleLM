@@ -44,23 +44,27 @@ function writeToUrl(target: StudyTarget | null): void {
 export function useStudyPane() {
   const [target, setTarget] = React.useState<StudyTarget | null>(() => readFromUrl());
 
-  // Deep-link support: opening a shared URL lands directly in study mode.
+  // Keep URL synced outside React state updaters (StrictMode safe) and listen to popstate.
   React.useEffect(() => {
-    setTarget(readFromUrl());
+    writeToUrl(target);
+  }, [target]);
+
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = () => setTarget(readFromUrl());
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
   const openStudy = React.useCallback((reference: string, pericopeId?: string) => {
     const ref = parseStudyRef(reference);
     if (!ref) return false;
-    const next: StudyTarget = { ...ref, pericopeId };
-    setTarget(next);
-    writeToUrl(next);
+    setTarget({ ...ref, pericopeId });
     return true;
   }, []);
 
   const closeStudy = React.useCallback(() => {
     setTarget(null);
-    writeToUrl(null);
   }, []);
 
   const navigateChapter = React.useCallback(
@@ -70,14 +74,12 @@ export function useStudyPane() {
         const nextChapter = current.chapter + delta;
         const max = chapterCount(current.book);
         if (nextChapter < 1 || (max > 0 && nextChapter > max)) return current;
-        const next: StudyTarget = {
+        return {
           book: current.book,
           chapter: nextChapter,
           verse: 1,
           pericopeId: undefined,
         };
-        writeToUrl(next);
-        return next;
       });
     },
     []
@@ -86,23 +88,19 @@ export function useStudyPane() {
   const focusVerse = React.useCallback((verse: number, endVerse?: number) => {
     setTarget((current) => {
       if (!current) return current;
-      const next: StudyTarget = { ...current, verse, endVerse, pericopeId: current.pericopeId };
-      writeToUrl(next);
-      return next;
+      return { ...current, verse, endVerse, pericopeId: current.pericopeId };
     });
   }, []);
 
   const focusPericope = React.useCallback((pericopeId: string | undefined, startVerse?: number, endVerse?: number) => {
     setTarget((current) => {
       if (!current) return current;
-      const next: StudyTarget = {
+      return {
         ...current,
         pericopeId,
         verse: startVerse ?? current.verse,
-        endVerse: endVerse ?? current.endVerse,
+        endVerse: pericopeId ? (endVerse ?? current.endVerse) : undefined,
       };
-      writeToUrl(next);
-      return next;
     });
   }, []);
 

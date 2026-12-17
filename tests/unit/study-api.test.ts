@@ -2,10 +2,11 @@ import { beforeEach, describe, expect, it, vi, afterEach } from 'vitest';
 
 import {
   clearStudyCache,
+  clearStudyDataCache,
   fetchStrongsDetail,
   fetchStudyChapter,
-} from '@/lib/study-api';
-import { clearStudyDataCache, setStudyFetchImpl } from '@/lib/study-data';
+  setStudyFetchImpl,
+} from '@/lib/study-data';
 
 const TRANSLATIONS_INDEX = {
   BSB: { LUK: 'bsb-LUK.json' },
@@ -71,7 +72,7 @@ describe('fetchStudyChapter (static assets)', () => {
     expect(chapter?.verses).toHaveLength(42);
     expect(chapter?.verses[24].primary).toContain('expert in the law');
     expect(chapter?.verses[24].secondary).toContain('certain lawyer');
-    expect(chapter?.verses[24].interlinear[1]).toMatchObject({ w: 'νομικός', strongs: 'G3544' });
+    expect(chapter?.verses[24].interlinear[1]).toMatchObject({ word: 'νομικός', strongs: 'G3544' });
     expect(chapter?.pericopes.map((p) => p.id)).toContain('parable-good-samaritan');
   });
 
@@ -90,6 +91,22 @@ describe('fetchStudyChapter (static assets)', () => {
       Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve(null) })
     );
     await expect(fetchStudyChapter('LUK', 10)).resolves.toBeNull();
+  });
+
+  it('recovers cleanly when /data/translations-index.json fails transiently on first load', async () => {
+    let failIndex = true;
+    setStudyFetchImpl((url) => {
+      if (url === '/data/translations-index.json' && failIndex) {
+        return Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve(null) });
+      }
+      return stubFetch(url);
+    });
+
+    await expect(fetchStudyChapter('LUK', 10, 'BSB', 'KJV')).resolves.toBeNull();
+
+    failIndex = false;
+    const recovered = await fetchStudyChapter('LUK', 10, 'BSB', 'KJV');
+    expect(recovered?.verses[24].primary).toContain('expert in the law');
   });
 });
 

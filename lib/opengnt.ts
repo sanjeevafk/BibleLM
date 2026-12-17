@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { promisify } from 'util';
 import zlib from 'zlib';
+import { normalizeBookCode } from './canon';
 import { getDbPool } from './db';
 import { decodeInterlinearTokens } from './datasets/turso-schema';
 
@@ -57,75 +58,6 @@ export function clearOpenGntCache(): void {
 const brotliDecompress = promisify(zlib.brotliDecompress);
 const gunzip = promisify(zlib.gunzip);
 
-const BOOK_ALIASES: Record<string, string> = {
-  mat: 'MAT',
-  matt: 'MAT',
-  matthew: 'MAT',
-  mrk: 'MRK',
-  mark: 'MRK',
-  luk: 'LUK',
-  luke: 'LUK',
-  jhn: 'JHN',
-  joh: 'JHN',
-  john: 'JHN',
-  act: 'ACT',
-  acts: 'ACT',
-  rom: 'ROM',
-  romans: 'ROM',
-  '1co': '1CO',
-  '1cor': '1CO',
-  '1corinthians': '1CO',
-  '2co': '2CO',
-  '2cor': '2CO',
-  '2corinthians': '2CO',
-  gal: 'GAL',
-  galatians: 'GAL',
-  eph: 'EPH',
-  ephesians: 'EPH',
-  php: 'PHP',
-  phil: 'PHP',
-  philippians: 'PHP',
-  col: 'COL',
-  colossians: 'COL',
-  '1th': '1TH',
-  '1thess': '1TH',
-  '1thessalonians': '1TH',
-  '2th': '2TH',
-  '2thess': '2TH',
-  '2thessalonians': '2TH',
-  '1ti': '1TI',
-  '1tim': '1TI',
-  '1timothy': '1TI',
-  '2ti': '2TI',
-  '2tim': '2TI',
-  '2timothy': '2TI',
-  tit: 'TIT',
-  titus: 'TIT',
-  phm: 'PHM',
-  philem: 'PHM',
-  philemon: 'PHM',
-  heb: 'HEB',
-  hebrews: 'HEB',
-  jas: 'JAS',
-  james: 'JAS',
-  '1pe': '1PE',
-  '1pet': '1PE',
-  '1peter': '1PE',
-  '2pe': '2PE',
-  '2pet': '2PE',
-  '2peter': '2PE',
-  '1jn': '1JN',
-  '1john': '1JN',
-  '2jn': '2JN',
-  '2john': '2JN',
-  '3jn': '3JN',
-  '3john': '3JN',
-  jud: 'JUD',
-  jude: 'JUD',
-  rev: 'REV',
-  revelation: 'REV'
-};
-
 function loadIndexSync(): void {
   try {
     const parsed = require('../data/opengnt-index.json') as Record<string, IndexEntry>;
@@ -153,11 +85,9 @@ loadIndexSync();
 
 function normalizeBook(input: string): string {
   if (!input) return input;
-  const trimmed = input.trim();
-  const upper = trimmed.toUpperCase();
+  const upper = input.trim().toUpperCase();
   if (indexCache[upper]) return upper;
-  const cleaned = trimmed.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
-  return BOOK_ALIASES[cleaned] || upper;
+  return normalizeBookCode(input) || upper;
 }
 
 async function loadLayer<T>(bookRaw: string, layer: keyof IndexEntry): Promise<T | null> {
@@ -180,6 +110,9 @@ async function loadLayer<T>(bookRaw: string, layer: keyof IndexEntry): Promise<T
     try {
       const filePath = path.join(DATA_DIR, file);
       if (typeof fs.existsSync === 'function' && !fs.existsSync(filePath)) {
+        const cached = bookCache.get(book) || {};
+        (cached as Record<keyof IndexEntry, MorphBook | InterlinearBook | OpenGntClauseBook | null>)[layer] = null;
+        bookCache.set(book, cached);
         return null;
       }
       const raw = await fs.promises.readFile(filePath);
@@ -199,9 +132,6 @@ async function loadLayer<T>(bookRaw: string, layer: keyof IndexEntry): Promise<T
       return data;
     } catch (error) {
       console.warn('OpenGNT layer load failed for %s %s', book, layer, error);
-      const cached = bookCache.get(book) || {};
-      (cached as Record<keyof IndexEntry, MorphBook | InterlinearBook | OpenGntClauseBook | null>)[layer] = null;
-      bookCache.set(book, cached);
       return null;
     } finally {
       inFlight.delete(key);
@@ -232,41 +162,6 @@ export async function getOpenGNTLayers(reference: string): Promise<OpenGntVerseL
     return verseLayersCache.get(cacheKey) ?? null;
   }
 
-  // Turso-first: compact interlinear rows uploaded for edge parity. Clause
-  // metadata is not uploaded (display-only); clauses stay undefined here.
-  try {
-    const pool = getDbPool();
-    if (pool) {
-      const res = await pool.query<{ tokens?: unknown }>(
-        'SELECT tokens FROM interlinear_nt WHERE verse_id = ?',
-        [cacheKey]
-      );
-      const raw = res.rows[0]?.tokens;
-      if (typeof raw === 'string') {
-        const tokens = decodeInterlinearTokens(JSON.parse(raw));
-        if (tokens && tokens.length > 0) {
-          const layers: OpenGntVerseLayers = {
-            morphology: tokens.map((t) => ({
-              w: t.w,
-              s: t.s,
-              ...(t.m ? { r: t.m } : {}),
-              ...(t.tr ? { l: t.tr } : {}),
-            })),
-            interlinear: tokens.map((t) => ({ w: t.w, ...(t.g ? { i: t.g } : {}) })),
-          };
-          if (verseLayersCache.size >= MAX_CACHED_VERSE_LAYERS) {
-            const firstKey = verseLayersCache.keys().next().value;
-            if (firstKey !== undefined) verseLayersCache.delete(firstKey);
-          }
-          verseLayersCache.set(cacheKey, layers);
-          return layers;
-        }
-      }
-    }
-  } catch {
-    // Fall through to the local dataset below.
-  }
-
   const existingInFlight = verseInFlight.get(cacheKey);
   if (existingInFlight) {
     return existingInFlight;
@@ -274,6 +169,41 @@ export async function getOpenGNTLayers(reference: string): Promise<OpenGntVerseL
 
   const fetcher = (async () => {
     try {
+      // Turso-first: compact interlinear rows uploaded for edge parity. Clause
+      // metadata is not uploaded (display-only); clauses stay undefined here.
+      try {
+        const pool = getDbPool();
+        if (pool) {
+          const res = await pool.query<{ tokens?: unknown }>(
+            'SELECT tokens FROM interlinear_nt WHERE verse_id = ?',
+            [cacheKey]
+          );
+          const raw = res.rows[0]?.tokens;
+          if (typeof raw === 'string') {
+            const tokens = decodeInterlinearTokens(JSON.parse(raw));
+            if (tokens && tokens.length > 0) {
+              const layers: OpenGntVerseLayers = {
+                morphology: tokens.map((t) => ({
+                  w: t.w,
+                  s: t.s,
+                  ...(t.m ? { r: t.m } : {}),
+                  ...(t.tr ? { l: t.tr } : {}),
+                })),
+                interlinear: tokens.map((t) => ({ w: t.w, ...(t.g ? { i: t.g } : {}) })),
+              };
+              if (verseLayersCache.size >= MAX_CACHED_VERSE_LAYERS) {
+                const firstKey = verseLayersCache.keys().next().value;
+                if (firstKey !== undefined) verseLayersCache.delete(firstKey);
+              }
+              verseLayersCache.set(cacheKey, layers);
+              return layers;
+            }
+          }
+        }
+      } catch {
+        // Fall through to the local dataset below.
+      }
+
       const [morph, interlinear, clause] = await Promise.all([
         loadLayer<MorphBook>(book, 'morph'),
         loadLayer<InterlinearBook>(book, 'interlinear'),

@@ -138,14 +138,14 @@ describe('graphRagExpand', () => {
       edgeMinWeight: 0.01,
     });
 
-    // GEN 1:2 (weight 0.8) should rank above JOHN 1:1 (weight 0.6) in expanded
+    // GEN 1:2 (weight 0.8) must rank above JOHN 1:1 (weight 0.6) in expanded
     const verseIds = result.expandedIds.filter(id => !id.startsWith('cluster:'));
     const gen12Idx = verseIds.indexOf('GEN 1:2');
     const john11Idx = verseIds.indexOf('JOHN 1:1');
 
-    if (gen12Idx >= 0 && john11Idx >= 0) {
-      expect(gen12Idx).toBeLessThan(john11Idx);
-    }
+    expect(gen12Idx).toBeGreaterThanOrEqual(0);
+    expect(john11Idx).toBeGreaterThanOrEqual(0);
+    expect(gen12Idx).toBeLessThan(john11Idx);
   });
 
   it('returns seed-only behavior on empty graph (zero nodes)', async () => {
@@ -162,9 +162,9 @@ describe('graphRagExpand', () => {
   });
 
   it('queryTopicIds overlap boosts score of matching topic neighbors', async () => {
-    // With 'creation' topic in query, nodes connected to 'creation' should rank higher
+    // At maxDepth=2, traversing GEN 1:1 -> creation (topic) -> JOHN 1:1 / GEN 1:3 gets 1.25x topic boost
     const withTopic = await graphRagExpand(['GEN 1:1'], new Set(['creation']), {
-      maxDepth: 1,
+      maxDepth: 2,
       maxExpansions: 30,
       maxNeighborsPerSeed: 10,
       edgeMinWeight: 0.01,
@@ -176,16 +176,17 @@ describe('graphRagExpand', () => {
     const mod2 = await import('../../lib/retrieval/graph-rag');
 
     const withoutTopic = await mod2.graphRagExpand(['GEN 1:1'], new Set(), {
-      maxDepth: 1,
+      maxDepth: 2,
       maxExpansions: 30,
       maxNeighborsPerSeed: 10,
       edgeMinWeight: 0.01,
     });
 
-    // With the topic match, we should get at least as many results
-    // and the diagnostics should show the expansion worked
-    expect(withTopic.diagnostics.expandedCount).toBeGreaterThanOrEqual(0);
-    expect(withoutTopic.diagnostics.expandedCount).toBeGreaterThanOrEqual(0);
+    expect(withTopic.diagnostics.expandedCount).toBeGreaterThan(0);
+    expect(withoutTopic.diagnostics.expandedCount).toBeGreaterThan(0);
+    expect(withTopic.expandedIds).not.toContain('creation');
+    expect(withTopic.expandedIds).toContain('GEN 1:3');
+    expect(withoutTopic.diagnostics.expandedCount).toBeLessThanOrEqual(withTopic.diagnostics.expandedCount);
   });
 
   it('does not include seed verse IDs in expandedIds', async () => {

@@ -2,7 +2,7 @@
  * A/B comparison: GraphRAG OFF vs ON for multi-hop theological queries.
  * Measures actual retrieval differences, not just latency.
  */
-import { retrieveContextForQuery } from '../../lib/retrieval';
+import { retrieveContextForQuery } from '../../lib/retrieval/pipeline';
 
 const QUERIES = [
   'What does the Bible say about faith and works together?',

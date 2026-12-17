@@ -90,6 +90,105 @@ function decodeNounLike(seg: string, label: string): string[] {
   return parts;
 }
 
+const GREEK_STANDALONE_POS: Record<string, string> = {
+  PREP: 'Preposition',
+  CONJ: 'Conjunction',
+  ADV: 'Adverb',
+  PRT: 'Particle',
+  INJ: 'Interjection',
+  HEB: 'Hebrew Transliterated Word',
+  ARAM: 'Aramaic Transliterated Word',
+};
+
+const GREEK_CASE_MAP: Record<string, string> = {
+  N: 'Nominative',
+  G: 'Genitive',
+  D: 'Dative',
+  A: 'Accusative',
+  V: 'Vocative',
+};
+
+const GREEK_TENSE_MAP: Record<string, string> = {
+  P: 'Present',
+  I: 'Imperfect',
+  F: 'Future',
+  A: 'Aorist',
+  X: 'Perfect',
+  Y: 'Pluperfect',
+};
+
+const GREEK_VOICE_MAP: Record<string, string> = {
+  A: 'Active',
+  M: 'Middle',
+  P: 'Passive',
+};
+
+const GREEK_MOOD_MAP: Record<string, string> = {
+  I: 'Indicative',
+  S: 'Subjunctive',
+  O: 'Optative',
+  M: 'Imperative',
+  N: 'Infinitive',
+  P: 'Participle',
+};
+
+const GREEK_GENDER_MAP: Record<string, string> = {
+  M: 'Masculine',
+  F: 'Feminine',
+  N: 'Neuter',
+};
+
+const GREEK_NUMBER_MAP: Record<string, string> = {
+  S: 'Singular',
+  P: 'Plural',
+};
+
+function decodeGreekRobinson(code: string): string | null {
+  const upper = code.toUpperCase();
+  if (GREEK_STANDALONE_POS[upper]) {
+    return GREEK_STANDALONE_POS[upper];
+  }
+
+  if (!upper.includes('-')) return null;
+  const segments = upper.split('-');
+  const pos = segments[0];
+  const detail = segments[1] || '';
+  const tail = segments[2] || '';
+
+  if (pos === 'V') {
+    const parts = ['Verb'];
+    if (detail[0] && GREEK_TENSE_MAP[detail[0]]) parts.push(GREEK_TENSE_MAP[detail[0]]);
+    if (detail[1] && GREEK_VOICE_MAP[detail[1]]) parts.push(GREEK_VOICE_MAP[detail[1]]);
+    if (detail[2] && GREEK_MOOD_MAP[detail[2]]) parts.push(GREEK_MOOD_MAP[detail[2]]);
+    if (tail[0] && PERSON_MAP[tail[0]]) parts.push(PERSON_MAP[tail[0]]);
+    if (tail[0] && GREEK_CASE_MAP[tail[0]]) parts.push(GREEK_CASE_MAP[tail[0]]);
+    if (tail[1] && GREEK_NUMBER_MAP[tail[1]]) parts.push(GREEK_NUMBER_MAP[tail[1]]);
+    if (tail[2] && GREEK_GENDER_MAP[tail[2]]) parts.push(GREEK_GENDER_MAP[tail[2]]);
+    return parts.join(', ');
+  }
+
+  const posLabelMap: Record<string, string> = {
+    N: 'Noun',
+    A: 'Adjective',
+    P: 'Pronoun',
+    R: 'Pronoun',
+    D: 'Demonstrative Pronoun',
+    T: 'Definite Article',
+    C: 'Reciprocal Pronoun',
+    K: 'Correlative Pronoun',
+    I: 'Interrogative Pronoun',
+    X: 'Indefinite Pronoun',
+  };
+  const label = posLabelMap[pos];
+  if (!label) return null;
+
+  const parts = [label];
+  if (detail[0] && GREEK_CASE_MAP[detail[0]]) parts.push(GREEK_CASE_MAP[detail[0]]);
+  if (detail[1] && GREEK_NUMBER_MAP[detail[1]]) parts.push(GREEK_NUMBER_MAP[detail[1]]);
+  if (detail[2] && GREEK_GENDER_MAP[detail[2]]) parts.push(GREEK_GENDER_MAP[detail[2]]);
+  return parts.join(', ');
+}
+
 function decodeSegment(seg: string): string | null {
   if (!seg) return null;
   if (seg.startsWith('V')) return decodeVerb(seg).join(', ');
@@ -111,9 +210,20 @@ export function decodeMorph(code?: string): MorphDecode | null {
   const trimmed = code.trim();
   if (!trimmed) return null;
 
-  const withoutLang = trimmed.startsWith('H') || trimmed.startsWith('A')
-    ? trimmed.slice(1)
-    : trimmed;
+  const greek = decodeGreekRobinson(trimmed);
+  if (greek) {
+    return { code: trimmed, description: greek };
+  }
+
+  // Strip MorphHB language prefix ('H' / 'A') only when followed by a Hebrew POS tag (never Greek 'A-...').
+  const withoutLang =
+    trimmed.length > 1 &&
+    (trimmed[0] === 'H' || trimmed[0] === 'A') &&
+    trimmed[1] !== '-' &&
+    trimmed[1] >= 'A' &&
+    trimmed[1] <= 'Z'
+      ? trimmed.slice(1)
+      : trimmed;
 
   const segments = withoutLang.split('/');
   const decodedSegments = segments

@@ -1,26 +1,25 @@
 import React from 'react';
+import {
+  SUPPORTED_TRANSLATION_CODES,
+  TRANSLATION_OPTIONS,
+  type TranslationCode,
+} from '@/lib/canon';
 
-const TRANSLATION_OPTIONS = [
-  { shortName: 'BSB', name: 'Berean Study Bible' },
-  { shortName: 'KJV', name: 'King James Version' },
-  { shortName: 'WEB', name: 'World English Bible' },
-  { shortName: 'ASV', name: 'American Standard Version' },
-  { shortName: 'NHEB', name: 'New Heart English Bible' },
-];
+export { SUPPORTED_TRANSLATION_CODES, TRANSLATION_OPTIONS, type TranslationCode };
 
 export function TranslationSelect({
   value,
   onChange,
   disabled = false,
 }: {
-  value: string;
-  onChange: (val: string) => void;
+  value: TranslationCode;
+  onChange: (val: TranslationCode) => void;
   disabled?: boolean;
 }) {
   return (
     <select
       value={value}
-      onChange={(e) => onChange(e.target.value)}
+      onChange={(e) => onChange(e.target.value as TranslationCode)}
       disabled={disabled}
       aria-label="Select Bible translation"
       className="form-select translation-select"

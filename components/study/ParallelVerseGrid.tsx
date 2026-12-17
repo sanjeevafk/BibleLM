@@ -1,6 +1,6 @@
 import React from 'react';
 import { InterlinearWordTooltip } from './InterlinearWordTooltip';
-import type { StudyPericope, StudyVerse } from '@/lib/study-api';
+import type { Pericope, StudyVerse } from '@/lib/study-data';
 import { isVerseInFocus } from '@/lib/study-utils';
 
 type ParallelVerseGridProps = {
@@ -11,7 +11,7 @@ type ParallelVerseGridProps = {
   showInterlinear: boolean;
   focusVerse: number;
   focusEndVerse?: number;
-  activePericope?: StudyPericope | null;
+  activePericope?: Pericope | null;
   isRtlPrimary?: boolean;
 };
 

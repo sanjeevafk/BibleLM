@@ -9,20 +9,65 @@ import {
 import { MessageContent } from './MessageContent';
 import { MessageCitations, type VerseBlock } from './MessageCitations';
 import { messageText, type ChatMessage, type ChatMessageMetadata } from './chat-types';
+import { normalizeBookCode } from '@/lib/canon';
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
+const BOOK_TOKEN_RE = /^(?:[1-3]|[A-Za-z][A-Za-z.]*)$/;
+const MAX_BOOK_WORDS = 4;
+const QUOTE_START_RE = /^["'\u2018\u2019\u201C\u201D]/;
+const REF_START_RE = /^(?:\d\s+)?[A-Za-z]{2,}\.?\s+\d+:\d+/;
+const LINE_SPLIT_RE = /\r?\n/;
+const LEADING_DASHES_RE = /^-+\s*/;
+const NON_WS_START_RE = /^\S/;
+const ORIG_XML_RE = /<orig word="([^"]*)" translit="([^"]*)" strongs="([^"]*)" gloss="([^"]*)"(?: morph="([^"]*)")? \/>/g;
+const INDENT_RE = /^(\s*)/;
+const ORIG_LINE_REF_RE = /([A-Z0-9]{3})\s+(\d+):(\d+)/i;
+const ORIG_DETAILS_HEADER_RE = /\*\*Original (?:key words|language details):\*\*/i;
+const WORD_PAREN_RE = /^(.+?)\s*\((.+)\)\s*$/;
+const STRONGS_TAG_RE = /Strong's\s+([A-Z]?\d+)/i;
+const STRONGS_ONLY_RE = /\b([HG]\d+)\b/i;
+const MORPH_RE = /Morph:\s*([A-Za-z0-9/-]+)/i;
+const GLOSS_DASH_RE = /-\s*(.+)$/;
+const MORPH_SUFFIX_RE = /Morph:.*$/i;
+const TRAILING_PUNCT_RE = /[,;]\s*$/g;
+const TRANSLIT_TRIM_RE = /[\s,;]+$/g;
+
 function getMessageText(message: ChatMessage): string {
   return messageText(message);
 }
 
-function extractReference(lines: string[]): string | null {
+function cleanBookToken(token: string): string {
+  return token.replace(/^[^A-Za-z0-9]+/, '').replace(/[^A-Za-z0-9.]+$/, '');
+}
+/**
+ * Extracts the first valid Bible reference from a block, validating the book
+ * portion against the canonical registry so leading prose ("See John 3:16",
+ * "Read in John 3:16") is not swallowed into the reference.
+ */
+export function extractReference(lines: string[]): string | null {
   const joined = lines.join(' ');
-  const match = joined.match(/([1-3]?[A-Z]{2,3}\s+\d+:\d+(?:[-\u2013]\d+)?)/);
-  if (!match) return null;
-  return match[1].replace('\u2013', '-');
+  const candidateRe = /\b(\d+):(\d+)(?:[-\u2013]\d+)?/g;
+  let match: RegExpExecArray | null;
+  while ((match = candidateRe.exec(joined)) !== null) {
+    const before = joined.slice(0, match.index).trimEnd();
+    const tokens = before.split(/\s+/).filter(Boolean);
+    const collected: string[] = [];
+    for (let i = tokens.length - 1; i >= 0 && collected.length < MAX_BOOK_WORDS; i -= 1) {
+      const token = cleanBookToken(tokens[i]);
+      if (!token || !BOOK_TOKEN_RE.test(token)) break;
+      collected.unshift(token);
+    }
+    for (let count = collected.length; count >= 1; count -= 1) {
+      const bookParts = collected.slice(collected.length - count);
+      if (normalizeBookCode(bookParts.join(' '))) {
+        return `${bookParts.join(' ')} ${match[0].replace('\u2013', '-')}`;
+      }
+    }
+  }
+  return null;
 }
 
 function stripOuterQuotes(text: string): string {
@@ -64,10 +109,10 @@ export function isVerseStartLine(value: string): boolean {
   //   (a) open with a quotation mark  — e.g. - "In the beginning…"
   //   (b) begin with a recognisable verse reference — e.g. - JHN 3:16 or - 1 Cor 13:4
   const rest = trimmed.slice(2); // drop '- '
-  const startsWithQuote = /^["'\u2018\u2019\u201C\u201D]/.test(rest);
+  const startsWithQuote = QUOTE_START_RE.test(rest);
   // Optional leading digit (e.g. "1 ") for numbered books, then 2+ letter book name,
   // optional period, space, chapter digits, colon, verse digits.
-  const startsWithReference = /^(?:\d\s+)?[A-Za-z]{2,}\.?\s+\d+:\d+/.test(rest);
+  const startsWithReference = REF_START_RE.test(rest);
 
   return startsWithQuote || startsWithReference;
 }
@@ -77,7 +122,7 @@ function parseVerseBlocks(content: string): {
   blocks: VerseBlock[];
   postamble: string;
 } {
-  const lines = content.split(/\r?\n/);
+  const lines = content.split(LINE_SPLIT_RE);
   const preambleLines: string[] = [];
   const postambleLines: string[] = [];
   const blocks: VerseBlock[] = [];
@@ -109,12 +154,12 @@ function parseVerseBlocks(content: string): {
         i += 1;
         continue;
       }
-      if (/^\S/.test(next) && !next.startsWith('- ') && !next.startsWith('* ')) break;
+      if (NON_WS_START_RE.test(next) && !next.startsWith('- ') && !next.startsWith('* ')) break;
       blockLines.push(next);
       i += 1;
     }
 
-    const quoteLine = blockLines[0].replace(/^-+\s*/, '').trim();
+    const quoteLine = blockLines[0].replace(LEADING_DASHES_RE, '').trim();
     const cleanedQuote = stripOuterQuotes(quoteLine);
     const blockReference = extractReference(blockLines);
     const markdownLines = [...blockLines];
@@ -130,7 +175,7 @@ function parseVerseBlocks(content: string): {
     if (
       i < lines.length &&
       lines[i] &&
-      /^\S/.test(lines[i]) &&
+      NON_WS_START_RE.test(lines[i]) &&
       !lines[i].startsWith('- ') &&
       !lines[i].startsWith('* ')
     ) {
@@ -222,25 +267,24 @@ function buildBlocksFromStructuredResponse(sections: StructuredVerseResponse[]):
 /** Preprocesses message text: converts XML `<orig />` blocks and inline original-language
  *  list items into markdown `orig|…` code tokens that MessageContent can render. */
 function preprocessContent(text: string): string {
-  const rx = /<orig word="([^"]*)" translit="([^"]*)" strongs="([^"]*)" gloss="([^"]*)"(?: morph="([^"]*)")? \/>/g;
-  const xmlProcessed = text.replace(rx, (_, word, translit, strongs, gloss, morph) => {
+  const xmlProcessed = text.replace(ORIG_XML_RE, (_, word, translit, strongs, gloss, morph) => {
     return '```orig|~|' + word + '|~|' + (translit || '') + '|~|' + strongs + '|~|' + (gloss || '') + '|~|' + (morph || '') + '|~|```';
   });
 
-  const lines = xmlProcessed.split(/\r?\n/);
+  const lines = xmlProcessed.split(LINE_SPLIT_RE);
   let inOriginalBlock = false;
   let currentRef = '';
 
   const outLines = lines.map((line) => {
-    const indentMatch = line.match(/^(\s*)/);
+    const indentMatch = line.match(INDENT_RE);
     const indent = indentMatch ? indentMatch[1] : '';
     const trimmedLine = line.trim();
-    const refMatch = trimmedLine.match(/([A-Z0-9]{3})\s+(\d+):(\d+)/i);
+    const refMatch = trimmedLine.match(ORIG_LINE_REF_RE);
     if (refMatch) {
       currentRef = `${refMatch[1].toUpperCase()} ${refMatch[2]}:${refMatch[3]}`;
     }
 
-    if (/\*\*Original (?:key words|language details):\*\*/i.test(trimmedLine)) {
+    if (ORIG_DETAILS_HEADER_RE.test(trimmedLine)) {
       inOriginalBlock = true;
       return line;
     }
@@ -254,36 +298,32 @@ function preprocessContent(text: string): string {
     if (!trimmedLine.startsWith('- ')) return line;
 
     const content = trimmedLine.slice(2).trim();
-    const match = content.match(/^(.+?)\s*\((.+)\)\s*$/);
+    const match = content.match(WORD_PAREN_RE);
     if (!match) return line;
 
     let word = match[1].trim();
     if (word.startsWith('[') && word.endsWith(']')) word = word.slice(1, -1);
 
     const details = match[2];
-    const strongsMatch = details.match(/Strong's\s+([A-Z]?\d+)/i);
+    const strongsMatch = details.match(STRONGS_TAG_RE) ?? details.match(STRONGS_ONLY_RE);
     if (!strongsMatch) return line;
 
     const strongs = strongsMatch[1];
-    const morphMatch = details.match(/Morph:\s*([A-Za-z0-9/]+)/i);
-    const glossMatch = details.match(/-\s*(.+)$/);
+    const morphMatch = details.match(MORPH_RE);
+    const glossMatch = details.match(GLOSS_DASH_RE);
     let gloss = glossMatch ? glossMatch[1].trim() : '';
     if (gloss.startsWith('[') && gloss.endsWith(']')) gloss = gloss.slice(1, -1);
-    if (morphMatch) gloss = gloss.replace(/Morph:.*$/i, '').trim();
-    gloss = gloss.replace(/[,;]\s*$/g, '').trim();
+    if (morphMatch) gloss = gloss.replace(MORPH_SUFFIX_RE, '').trim();
+    gloss = gloss.replace(TRAILING_PUNCT_RE, '').trim();
 
-    const beforeStrongs = details.split(/Strong's\s+[A-Z]?\d+/i)[0] || '';
-    const translit = beforeStrongs.replace(/[\s,]+$/g, '').trim();
+    const beforeStrongs = details.split(strongsMatch[0])[0] || '';
+    const translit = beforeStrongs.replace(TRANSLIT_TRIM_RE, '').trim();
     const morph = morphMatch ? morphMatch[1] : '';
     return indent + '- ```orig|~|' + word + '|~|' + translit + '|~|' + strongs + '|~|' + gloss + '|~|' + morph + '|~|' + (morph ? '' : currentRef) + '```';
   });
 
   return outLines.join('\n');
 }
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // Component
@@ -294,44 +334,59 @@ export const Message = React.memo(function Message({
   onExploreVerse,
   isStreaming = false,
 }: {
-    message: ChatMessage;
+  message: ChatMessage;
   onExploreVerse?: (reference: string) => void;
   /** True while this assistant message is still streaming in. */
   isStreaming?: boolean;
 }) {
   const isUser = message.role === 'user';
   const [copied, setCopied] = React.useState(false);
+  const copyTimerRef = React.useRef<number | null>(null);
   const messageText = getMessageText(message);
   const metadata = message.metadata as ChatMessageMetadata | undefined;
   const verses = metadata?.verses;
-  const structuredResponse = metadata?.response ?? metadata?.metadata?.response;
+  const structuredResponse = metadata?.response;
+
+  React.useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   const structuredSections = React.useMemo(() => {
-    if (!Array.isArray(structuredResponse?.sections)) return [];
+    if (isUser || !Array.isArray(structuredResponse?.sections)) return [];
     return structuredResponse.sections.filter(
       (section: StructuredVerseResponse) => Boolean(section?.verse?.reference && section?.verse?.text)
     );
-  }, [structuredResponse]);
+  }, [isUser, structuredResponse]);
 
   const metadataVerses = React.useMemo(() => {
-    if (!Array.isArray(verses)) return [];
+    if (isUser || !Array.isArray(verses)) return [];
     return verses.filter((verse): verse is VerseContext => Boolean(verse?.reference && verse?.text));
-  }, [verses]);
+  }, [isUser, verses]);
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(messageText);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) return;
+    void navigator.clipboard.writeText(messageText).then(() => {
+      setCopied(true);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopied(false), 2000);
+    }).catch(() => {});
   };
 
-  const processedContent = React.useMemo(() => preprocessContent(messageText), [messageText]);
-
-  const { preamble, blocks, postamble } = React.useMemo(
-    () => parseVerseBlocks(processedContent),
-    [processedContent]
+  const processedContent = React.useMemo(
+    () => (isUser ? messageText : preprocessContent(messageText)),
+    [isUser, messageText]
   );
 
-  const fallbackSummary = structuredResponse?.analysis?.summary?.trim() || '';
+  const hasCompleteBlocks = structuredSections.length > 0 || metadataVerses.length > 0;
+
+  const { preamble, blocks, postamble } = React.useMemo(
+    () => (isUser ? { preamble: messageText, blocks: [], postamble: '' } : parseVerseBlocks(processedContent)),
+    [isUser, messageText, processedContent]
+  );
+
+  const fallbackSummary = isUser ? '' : (structuredResponse?.analysis?.summary?.trim() || '');
 
   const verseBlocks = React.useMemo(() => {
     if (structuredSections.length > 0) return buildBlocksFromStructuredResponse(structuredSections);
@@ -342,10 +397,9 @@ export const Message = React.memo(function Message({
 
   // Mid-stream, only fully terminated raw-markdown blocks become cards.
   // Structured/metadata blocks arrive complete, so they render immediately.
-  const hasCompleteBlocks = structuredSections.length > 0 || metadataVerses.length > 0;
   const { terminated: streamedBlocks, pending: pendingBlocks } = React.useMemo(
-    () => partitionStreamingBlocks(blocks),
-    [blocks]
+    () => (hasCompleteBlocks ? { terminated: [], pending: [] } : partitionStreamingBlocks(blocks)),
+    [blocks, hasCompleteBlocks]
   );
   const cardBlocks = isStreaming && !hasCompleteBlocks ? streamedBlocks : verseBlocks;
   const pendingMarkdown = React.useMemo(() => {
@@ -353,30 +407,31 @@ export const Message = React.memo(function Message({
     return pendingBlocks.map((block) => block.markdown).join('\n\n');
   }, [isStreaming, hasCompleteBlocks, pendingBlocks]);
 
+  const topSummary = preamble || fallbackSummary;
+  const showPostamble = Boolean(postamble && (preamble || postamble !== fallbackSummary));
+
   return (
     <div className={`message-row${isUser ? ' message-row--user' : ''}`}>
       <div className={`message-bubble ${isUser ? 'message-bubble--user' : 'message-bubble--assistant'}`}>
         <div className="message-text">
-          {/* Preamble / analysis summary */}
-          {(preamble || fallbackSummary) && (
-            <MessageContent content={preamble || fallbackSummary} />
+          {topSummary && (
+            <MessageContent content={topSummary} />
           )}
 
-          {/* Citation cards (terminated blocks only while streaming) */}
-          <MessageCitations
-            blocks={cardBlocks}
-            preamble={preamble}
-            fallbackSummary={fallbackSummary}
-            onExplore={onExploreVerse}
-          />
+          {!isUser && (
+            <MessageCitations
+              blocks={cardBlocks}
+              preamble={preamble}
+              fallbackSummary={fallbackSummary}
+              onExplore={onExploreVerse}
+            />
+          )}
 
-          {/* In-flight partial verse text renders as standard text */}
           {pendingMarkdown && (
             <MessageContent content={pendingMarkdown} />
           )}
 
-          {/* Postamble */}
-          {postamble && (
+          {showPostamble && (
             <div className="message-postamble">
               <MessageContent content={postamble} />
             </div>

@@ -158,31 +158,27 @@ export async function enrichOriginalLanguages(verses: VerseContext[]): Promise<V
     }
   };
 
-  const hydrateOriginals = async (verse: VerseContext) => {
-    // One batched dictionary lookup per verse, run concurrently with morphology resolution
-    const [, dict] = await Promise.all([
-      fillMorphCodes(verse),
-      getStrongsEntries(verse.original.map((orig) => orig.strongs)),
-    ]);
-    for (const orig of verse.original) {
-      const dictEntry = dict.get(orig.strongs.trim().toUpperCase());
-      if (dictEntry) {
-        if (!orig.gloss || orig.gloss.trim() === '') {
-          orig.gloss = dictEntry.short_definition || dictEntry.definition;
-        }
-        if (dictEntry.transliteration) {
-          orig.transliteration = dictEntry.transliteration;
-        }
+  const buildInterlinearOccurrenceQueues = (interlinearWords: Array<{ w?: string; i?: string }>) => {
+    const queues = new Map<string, string[]>();
+    for (const iw of interlinearWords) {
+      if (iw.w && iw.i && iw.i.trim() !== '-') {
+        const cleaned = iw.i.trim().replace(PUNCT_STRIP_RE, '').trim();
+        if (!cleaned) continue;
+        const list = queues.get(iw.w) ?? [];
+        list.push(cleaned);
+        queues.set(iw.w, list);
       }
     }
+    return queues;
   };
 
+  // Phase 1: Collect originals + fill morphology across all verses concurrently
   await Promise.all(
     verses.map(async (verse) => {
-      const [bookRaw, cvRaw] = verse.reference.split(' ');
-      const [chapterRaw = '', verseRaw = ''] = cvRaw?.split(':') ?? [];
-      const chapterNum = Number.parseInt(chapterRaw, 10);
-      const verseNum = Number.parseInt(verseRaw, 10);
+      const parsed = parseReferenceKey(verse.reference);
+      const bookRaw = parsed?.book;
+      const chapterNum = parsed?.chapter ?? Number.NaN;
+      const verseNum = parsed?.verse ?? Number.NaN;
 
       let hasOriginals = Array.isArray(verse.original) && verse.original.length > 0;
       let cachedGntLayers: OpenGntVerseLayers | null = null;
@@ -193,44 +189,35 @@ export async function enrichOriginalLanguages(verses: VerseContext[]): Promise<V
         cachedGntLayers = await getOpenGNTLayers(verse.reference);
         if (cachedGntLayers?.morphology && cachedGntLayers.interlinear && cachedGntLayers.interlinear.length > 0) {
           const interlinearWords = cachedGntLayers.interlinear;
-          const interlinearMap = new Map<string, string>();
-          for (const iw of interlinearWords) {
-            if (iw.w && iw.i && iw.i.trim() !== '-') {
-              interlinearMap.set(iw.w, iw.i.trim().replace(PUNCT_STRIP_RE, '').trim());
-            }
-          }
-          verse.original = verse.original.map((orig) => {
-            const cleanInterlinear = interlinearMap.get(orig.word);
+          const queues = buildInterlinearOccurrenceQueues(interlinearWords);
+          verse.original = verse.original.map((orig, idx) => {
+            const directMatch =
+              interlinearWords[idx]?.w === orig.word && interlinearWords[idx]?.i && interlinearWords[idx]?.i?.trim() !== '-'
+                ? interlinearWords[idx]!.i!.trim().replace(PUNCT_STRIP_RE, '').trim()
+                : undefined;
+            const queued = queues.get(orig.word);
+            const cleanInterlinear = directMatch ?? (queued && queued.length > 0 ? queued.shift() : undefined);
             return {
               ...orig,
               gloss: cleanInterlinear || orig.gloss,
             };
           });
         }
-        await hydrateOriginals(verse);
-      } else if (hasOriginals) {
-        await hydrateOriginals(verse);
-      } else if (bookRaw && cvRaw && OT_BOOKS.has(bookRaw) && !Number.isNaN(chapterNum) && !Number.isNaN(verseNum)) {
-        const morphWords = await getMorphhbWords(bookRaw, chapterNum, verseNum);
+      } else if (!hasOriginals && parsed && OT_BOOKS.has(parsed.book)) {
+        const morphWords = await getMorphhbWords(parsed.book, chapterNum, verseNum);
         if (morphWords && morphWords.length > 0) {
           verse.original = morphWords.map((w) => ({ word: w.t, strongs: w.s, morph: w.m }));
-          await hydrateOriginals(verse);
           hasOriginals = true;
         }
-      } else if (bookRaw && NT_BOOKS.has(bookRaw)) {
+      } else if (!hasOriginals && bookRaw && NT_BOOKS.has(bookRaw)) {
         cachedGntLayers = await getOpenGNTLayers(verse.reference);
         if (cachedGntLayers?.morphology && cachedGntLayers.morphology.length > 0) {
           const interlinearWords = cachedGntLayers.interlinear || [];
-          const interlinearMap = new Map<string, string>();
-          for (const iw of interlinearWords) {
-            if (iw.w && iw.i && iw.i.trim() !== '-') {
-              interlinearMap.set(iw.w, iw.i.trim().replace(PUNCT_STRIP_RE, '').trim());
-            }
-          }
+          const queues = buildInterlinearOccurrenceQueues(interlinearWords);
           verse.original = cachedGntLayers.morphology.map((w, idx) => {
             const matchingInterlinear = interlinearWords[idx]?.w === w.w
               ? interlinearWords[idx]?.i
-              : interlinearMap.get(w.w);
+              : queues.get(w.w)?.shift();
             const cleanInterlinear = matchingInterlinear && matchingInterlinear.trim() !== '-'
               ? matchingInterlinear.trim().replace(PUNCT_STRIP_RE, '').trim()
               : undefined;
@@ -243,29 +230,24 @@ export async function enrichOriginalLanguages(verses: VerseContext[]): Promise<V
               transliteration: w.l,
             };
           });
-          await hydrateOriginals(verse);
           hasOriginals = true;
         }
       }
 
-      if (!hasOriginals && allowExternalFallback && externalFallbackCount < MAX_EXTERNAL_FALLBACKS_PER_BATCH) {
+      if (!hasOriginals && parsed && allowExternalFallback && externalFallbackCount < MAX_EXTERNAL_FALLBACKS_PER_BATCH) {
         externalFallbackCount += 1;
         try {
-          const isOT = OT_BOOKS.has(verse.reference.split(' ')[0]);
+          const isOT = OT_BOOKS.has(parsed.book);
           const trans = isOT ? 'WLC' : 'TR';
-          const [book, cv] = verse.reference.split(' ');
-          const [chapter, vNumStr] = cv.split(':');
-
-          const bollsRef = bkbToBollsPath(book, parseInt(chapter, 10));
+          const bollsRef = bkbToBollsPath(parsed.book, parsed.chapter);
           const bollsUrl = new URL(`/get-chapter/${encodeURIComponent(trans)}/${bollsRef}/`, 'https://bolls.life');
           const res = await fetchExternalWithTimeoutBudget(bollsUrl, { source: 'bolls' });
 
           if (res?.ok) {
             const chapterData = await res.json();
-            const matchV = chapterData.find((v: { verse: number; text: string }) => v.verse === parseInt(vNumStr, 10));
+            const matchV = chapterData.find((v: { verse: number; text: string }) => v.verse === parsed.verse);
             if (matchV) {
               verse.original = parseOriginalTags(matchV.text);
-              await hydrateOriginals(verse);
             }
           }
         } catch (err) {
@@ -273,8 +255,8 @@ export async function enrichOriginalLanguages(verses: VerseContext[]): Promise<V
         }
       }
 
-      const layerTasks: Array<Promise<void>> = [];
-      if (bookRaw && cvRaw && NT_BOOKS.has(bookRaw)) {
+      const layerTasks: Array<Promise<void>> = [fillMorphCodes(verse)];
+      if (parsed && NT_BOOKS.has(parsed.book)) {
         layerTasks.push((async () => {
           const layers = cachedGntLayers ?? (await getOpenGNTLayers(verse.reference));
           if (layers) verse.openGnt = formatOpenGntLayers(layers);
@@ -284,9 +266,28 @@ export async function enrichOriginalLanguages(verses: VerseContext[]): Promise<V
           if (peshittaText) verse.peshitta = peshittaText;
         })());
       }
-      if (layerTasks.length > 0) await Promise.all(layerTasks);
+      await Promise.all(layerTasks);
     })
   );
+
+  // Phase 2: Single batched Strong's lookup across all verses (eliminates N+1 Strong's round-trips)
+  const allStrongsIds = verses.flatMap((v) => v.original.map((orig) => orig.strongs));
+  if (allStrongsIds.length > 0) {
+    const dict = await getStrongsEntries(allStrongsIds);
+    for (const verse of verses) {
+      for (const orig of verse.original) {
+        const dictEntry = dict.get(orig.strongs.trim().toUpperCase());
+        if (dictEntry) {
+          if (!orig.gloss || orig.gloss.trim() === '') {
+            orig.gloss = dictEntry.short_definition || dictEntry.definition;
+          }
+          if (dictEntry.transliteration) {
+            orig.transliteration = dictEntry.transliteration;
+          }
+        }
+      }
+    }
+  }
 
   return verses;
 }

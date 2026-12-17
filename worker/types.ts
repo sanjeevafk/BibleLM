@@ -7,15 +7,20 @@ export type RateLimitBinding = {
 export type WorkerEnv = {
   ASSETS?: { fetch: (request: Request) => Promise<Response> };
   AI?: Ai;
+  NODE_ENV?: string;
   GROQ_API_KEY?: string;
   GROQ_PRIMARY_MODEL?: string;
   GROQ_SECONDARY_MODEL?: string;
+  TURSO_DATABASE_URL?: string;
+  TURSO_AUTH_TOKEN?: string;
   DATABASE_URL?: string;
   POSTGRES_URL?: string;
   EVAL_SECRET?: string;
+  RESPONSE_CACHE_TTL?: string;
+  RETRIEVAL_CACHE_TTL?: string;
+  EMBEDDING_CACHE_TTL?: string;
   CHAT_RATE_LIMIT?: RateLimitBinding;
   UNKNOWN_CHAT_RATE_LIMIT?: RateLimitBinding;
   EVALUATE_RATE_LIMIT?: RateLimitBinding;
   KEEP_ALIVE_RATE_LIMIT?: RateLimitBinding;
-  [key: string]: unknown;
 };

@@ -60,10 +60,6 @@ response.txt
 output.txt
 test_*.py
 
-# Rust build artifacts (rebuild: biblelm-build all)
-rust/target/
-data/rust/*.json
-
 
 # Large generated embedding dumps (data lives in Turso)
 data/embeddings/*.bin

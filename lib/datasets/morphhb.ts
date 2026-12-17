@@ -1,5 +1,6 @@
 import path from 'path';
 
+import { normalizeBookCode } from '../canon';
 import { loadJsonDataset, markDatasetMissing, resolveDatasetPath } from './base';
 import { getDbPool } from '../db';
 import { decodeMorphTokens } from './turso-schema';
@@ -15,57 +16,9 @@ type MorphBookData = Record<string, Record<string, MorphWord[]>>;
 const MORPHHB_INDEX_PATH = resolveDatasetPath('data', 'morphhb-index.json');
 const MORPHHB_DATA_DIR = resolveDatasetPath('data', 'morphhb');
 
-const OSIS_TO_BOOK: Record<string, string> = {
-  Gen: 'GEN',
-  Exod: 'EXO',
-  Lev: 'LEV',
-  Num: 'NUM',
-  Deut: 'DEU',
-  Josh: 'JOS',
-  Judg: 'JDG',
-  Ruth: 'RUT',
-  '1Sam': '1SA',
-  '2Sam': '2SA',
-  '1Kgs': '1KI',
-  '2Kgs': '2KI',
-  '1Chr': '1CH',
-  '2Chr': '2CH',
-  Ezra: 'EZR',
-  Neh: 'NEH',
-  Esth: 'EST',
-  Job: 'JOB',
-  Ps: 'PSA',
-  Prov: 'PRO',
-  Eccl: 'ECC',
-  Song: 'SNG',
-  Isa: 'ISA',
-  Jer: 'JER',
-  Lam: 'LAM',
-  Ezek: 'EZK',
-  Dan: 'DAN',
-  Hos: 'HOS',
-  Joel: 'JOL',
-  Amos: 'AMO',
-  Obad: 'OBA',
-  Jonah: 'JON',
-  Mic: 'MIC',
-  Nah: 'NAM',
-  Hab: 'HAB',
-  Zeph: 'ZEP',
-  Hag: 'HAG',
-  Zech: 'ZEC',
-  Mal: 'MAL',
-};
-
-const OSIS_TO_BOOK_UPPER: Record<string, string> = Object.fromEntries(
-  Object.entries(OSIS_TO_BOOK).map(([key, value]) => [key.toUpperCase(), value])
-);
-
 function normalizeBook(input: string): string {
   if (!input) return input;
-  const trimmed = input.replace(/\s+/g, '');
-  const upper = trimmed.toUpperCase();
-  return OSIS_TO_BOOK[trimmed] || OSIS_TO_BOOK_UPPER[upper] || upper;
+  return normalizeBookCode(input) || input.replace(/\s+/g, '').toUpperCase();
 }
 
 async function loadMorphHBIndex(): Promise<Record<string, string> | null> {
