@@ -1,11 +1,10 @@
-import { retrieveContextForQuery } from '../../lib/retrieval/pipeline';
 import { setTranslationAssetFetcher } from '../../lib/translations';
 import { generateWithFallback } from '../../lib/llm-fallback';
 import { scrubInvalidCitations } from '../lib/citation-scrubber';
 import { normalizeResponseContent, formatDirectScriptureResponse } from '../lib/response-normalizer';
 import { buildRetrievalPrompt, appendConversationHistory } from '../lib/prompt-builder';
 import { parseChatRequest } from '../lib/validation';
-import { classifyAndRewriteQuery } from '../lib/query-classifier';
+import { resolveTurnRetrieval } from '../lib/query-classifier';
 import { classifyAndExpand } from '../../lib/query-utils';
 import { createHash, timingSafeEqual } from 'crypto';
 import { enforceRateLimit } from '../lib/rate-limit';
@@ -86,30 +85,14 @@ export async function handleEvaluate(req: Request, env?: WorkerEnv) {
 
     const { query, requestedTranslation, modelHistory } = parsed.value;
 
-    let verses: Awaited<ReturnType<typeof retrieveContextForQuery>> = [];
-    let allowGeneralKnowledge = false;
     const hasHistory = modelHistory && modelHistory.length > 0;
-
-    if (!hasHistory) {
-      verses = await retrieveContextForQuery(query, requestedTranslation, undefined, {
-        requestId: crypto.randomUUID(),
-      }, { aiBinding: env?.AI });
-    } else {
-      const classification = await classifyAndRewriteQuery(query, modelHistory).catch(() => ({
-        category: 'BIBLICAL' as const,
-        searchQuery: query,
-      }));
-
-      if (classification.category === 'CONVERSATIONAL' || classification.category === 'OFF_TOPIC') {
-        verses = [];
-        allowGeneralKnowledge = true;
-      } else {
-        const targetQuery = classification.searchQuery?.trim() || query;
-        verses = await retrieveContextForQuery(targetQuery, requestedTranslation, undefined, {
-          requestId: crypto.randomUUID(),
-        }, { aiBinding: env?.AI });
-      }
-    }
+    const { verses, allowGeneralKnowledge } = await resolveTurnRetrieval({
+      query,
+      translation: requestedTranslation,
+      history: modelHistory,
+      requestId: crypto.randomUUID(),
+      aiBinding: env?.AI,
+    });
 
     const { intent } = classifyAndExpand(query);
     const { finalPrompt, includedVerses } = buildRetrievalPrompt(query, verses, requestedTranslation, {

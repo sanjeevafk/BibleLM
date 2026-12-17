@@ -5,6 +5,7 @@ import { extractDirectReferences } from './retrieval/verse-fetch';
 const DEFAULT_RESPONSE_CACHE_TTL_SECONDS = 259200; // 72 hours
 const DEFAULT_RETRIEVAL_CACHE_TTL_SECONDS = 3600; // 1 hour
 const DEFAULT_EMBEDDING_CACHE_TTL_SECONDS = 86400; // 24 hours
+const DEFAULT_CLASSIFICATION_CACHE_TTL_SECONDS = 3600; // 1 hour
 const CACHE_KEY_ORIGIN = 'https://biblelm-cache.invalid';
 
 function parseCacheTtl(envValue: string | undefined, fallbackSeconds: number): number {
@@ -256,5 +257,47 @@ export async function setCachedEmbedding(
     embedding,
     getEmbeddingCacheTtlSeconds(),
     'embedding'
+  );
+}
+
+export type CachedQueryClassification = {
+  category: 'CONVERSATIONAL' | 'OFF_TOPIC' | 'BIBLICAL';
+  searchQuery: string;
+};
+
+type ClassificationCacheKeyInput = {
+  query: string;
+  historyDigest: string;
+};
+
+function buildClassificationCacheKey({ query, historyDigest }: ClassificationCacheKeyInput): string {
+  const normalizedQuery = query.trim().replace(NORMALIZE_WHITESPACE_RE, ' ').toLowerCase();
+  const digest = crypto
+    .createHash('sha256')
+    .update(`${normalizedQuery}\u0000${historyDigest}`)
+    .digest('hex')
+    .slice(0, 24);
+  return `classify:${digest}`;
+}
+
+export async function getCachedQueryClassification(
+  input: ClassificationCacheKeyInput
+): Promise<CachedQueryClassification | null> {
+  return readCacheValue<CachedQueryClassification>(
+    buildClassificationCacheKey(input),
+    'query classification',
+    DEFAULT_CLASSIFICATION_CACHE_TTL_SECONDS
+  );
+}
+
+export async function setCachedQueryClassification(
+  input: ClassificationCacheKeyInput,
+  value: CachedQueryClassification
+): Promise<void> {
+  await writeCacheValue(
+    buildClassificationCacheKey(input),
+    value,
+    DEFAULT_CLASSIFICATION_CACHE_TTL_SECONDS,
+    'query classification'
   );
 }

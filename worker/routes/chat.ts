@@ -16,7 +16,6 @@ import { generateWithFallback } from '../../lib/llm-fallback';
 import type { VerseContext } from '../../lib/bible-fetch';
 import { ENABLE_RETRIEVAL_DEBUG } from '../../lib/feature-flags';
 import { enforceRateLimit } from '../lib/rate-limit';
-import { retrieveContextForQuery } from '../../lib/retrieval/pipeline';
 import {
   type StructuredChatResponse,
 } from '../../lib/verse-response';
@@ -38,7 +37,7 @@ import {
   guardPromptDisclosure,
 } from '../lib/prompt-leak-guard';
 import { buildRetrievalPrompt, appendConversationHistory } from '../lib/prompt-builder';
-import { classifyAndRewriteQuery } from '../lib/query-classifier';
+import { resolveTurnRetrieval } from '../lib/query-classifier';
 import { classifyAndExpand, type QueryIntent } from '../../lib/query-utils';
 import type { WorkerEnv } from '../types';
 
@@ -317,51 +316,17 @@ async function prepareUncachedPipeline(options: {
   const pipelineMetrics: Partial<LatencyMetrics> = {};
   const retrieveStartedAt = performance.now();
 
-  let verses: VerseContext[] = [];
-  let allowGeneralKnowledge = false;
   const hasHistory = options.modelHistory && options.modelHistory.length > 0;
-
-  if (!hasHistory) {
-    // Turn 1 fast-path: Zero history means no pronoun resolution needed.
-    // Execute retrieval immediately without waiting for Groq classifier.
-    verses = await retrieveContextForQuery(options.query, options.requestedTranslation, undefined, {
-      requestId: options.requestId,
-      onMetric: (metric, durationMs) => {
-        pipelineMetrics[metric] = roundLatencyMs((pipelineMetrics[metric] || 0) + durationMs);
-      },
-    }, { aiBinding: options.aiBinding });
-  } else {
-    // Turn 2+ sequential execution:
-    // Resolve pronoun/entity references and classify intent before retrieval.
-    // Prevents duplicate retrieval passes, CPU exhaustion, and isolate OOM (503s).
-    const classification = await classifyAndRewriteQuery(options.query, options.modelHistory).catch(
-      (err) => {
-        console.warn('Failed to classify query, falling back to original query.', err);
-        return { category: 'BIBLICAL' as const, searchQuery: options.query };
-      }
-    );
-
-    if (classification.category === 'CONVERSATIONAL' || classification.category === 'OFF_TOPIC') {
-      debugLog('Skipping retrieval for category:', classification.category);
-      verses = [];
-      allowGeneralKnowledge = true;
-    } else {
-      const targetQuery = classification.searchQuery?.trim() || options.query;
-      debugLog('Executing targeted retrieval for query:', targetQuery);
-      verses = await retrieveContextForQuery(
-        targetQuery,
-        options.requestedTranslation,
-        undefined,
-        {
-          requestId: options.requestId,
-          onMetric: (metric, durationMs) => {
-            pipelineMetrics[metric] = roundLatencyMs((pipelineMetrics[metric] || 0) + durationMs);
-          },
-        },
-        { aiBinding: options.aiBinding }
-      );
-    }
-  }
+  const { verses, allowGeneralKnowledge } = await resolveTurnRetrieval({
+    query: options.query,
+    translation: options.requestedTranslation,
+    history: options.modelHistory,
+    requestId: options.requestId,
+    aiBinding: options.aiBinding,
+    onMetric: (metric, durationMs) => {
+      pipelineMetrics[metric] = roundLatencyMs((pipelineMetrics[metric] || 0) + durationMs);
+    },
+  });
 
   pipelineMetrics.retrieve_total_ms = roundLatencyMs(performance.now() - retrieveStartedAt);
 

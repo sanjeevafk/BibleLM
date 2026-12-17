@@ -327,6 +327,19 @@ Chronological log of major technical milestones, retrieval optimizations, and ar
 
 * **Key Artifacts:** [`lib/llm-fallback.ts`](file:///home/sanjeev/projects/systems/bibleLM/lib/llm-fallback.ts), [`worker/lib/prompt-leak-guard.ts`](file:///home/sanjeev/projects/systems/bibleLM/worker/lib/prompt-leak-guard.ts), [`worker/lib/response-normalizer.ts`](file:///home/sanjeev/projects/systems/bibleLM/worker/lib/response-normalizer.ts), [`worker/routes/chat.ts`](file:///home/sanjeev/projects/systems/bibleLM/worker/routes/chat.ts), [`lib/translations.ts`](file:///home/sanjeev/projects/systems/bibleLM/lib/translations.ts), [`docs/benchmark/latest-report.md`](file:///home/sanjeev/projects/systems/bibleLM/docs/benchmark/latest-report.md).
 
+---
+
+## 18. Turn 2+ Query Classifier Fast-Path, Caching & Shared Retrieval Orchestration
+* **Category:** Multi-Turn Latency Optimization & Route Consolidation
+* **Date:** December 2026
+* **Description:** Eliminated unnecessary Groq classifier round-trips on follow-up turns and unified Turn 1 / Turn 2+ orchestration across endpoints:
+  - **1. Deterministic Follow-Up Fast-Path (`tryFastClassifyQuery`):** In [`worker/lib/query-classifier.ts`](file:///home/sanjeev/projects/systems/bibleLM/worker/lib/query-classifier.ts), unambiguous conversational turns (greetings, thanks, bot meta) return `CONVERSATIONAL` (`0 ms`, skipping both Groq and retrieval), while explicit-reference, named-pericope, and clear standalone biblical follow-ups without anaphoric pronouns or definite-role anaphora bypass Groq classification and proceed straight to retrieval.
+  - **2. L1 + Edge Classification Cache & History Compaction:** Added `getCachedQueryClassification` / `setCachedQueryClassification` in [`lib/cache.ts`](file:///home/sanjeev/projects/systems/bibleLM/lib/cache.ts) (`3600s` TTL) keyed on `(query, historyDigest)`, and compacted classifier history prompts to the most recent 4 turns (`<= 360` chars/turn) when Groq rewriting is needed.
+  - **3. Shared Turn Orchestration (`resolveTurnRetrieval`):** Deduplicated the Turn 1 / Turn 2+ classification + retrieval decision tree between [`worker/routes/chat.ts`](file:///home/sanjeev/projects/systems/bibleLM/worker/routes/chat.ts) and [`worker/routes/evaluate.ts`](file:///home/sanjeev/projects/systems/bibleLM/worker/routes/evaluate.ts).
+
+* **Key Artifacts:** [`worker/lib/query-classifier.ts`](file:///home/sanjeev/projects/systems/bibleLM/worker/lib/query-classifier.ts), [`lib/cache.ts`](file:///home/sanjeev/projects/systems/bibleLM/lib/cache.ts), [`worker/routes/chat.ts`](file:///home/sanjeev/projects/systems/bibleLM/worker/routes/chat.ts), [`worker/routes/evaluate.ts`](file:///home/sanjeev/projects/systems/bibleLM/worker/routes/evaluate.ts), [`tests/unit/query-classifier.test.ts`](file:///home/sanjeev/projects/systems/bibleLM/tests/unit/query-classifier.test.ts).
+
+
 
 
 
