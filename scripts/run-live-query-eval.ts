@@ -5,12 +5,8 @@ dotenv.config({ path: path.resolve(__dirname, '../.env.local') });
 import { retrieveContextForQuery } from '../lib/retrieval/pipeline';
 import { extractDirectReferences } from '../lib/retrieval/verse-fetch';
 import { buildContextPrompt } from '../lib/prompts';
-import { createGroq } from '@ai-sdk/groq';
-import { generateText } from 'ai';
+import { generateEvalCompletion, getEvalProviderLabel } from './eval-llm';
 import type { VerseContext } from '../lib/bible-fetch';
-
-const groqApiKey = process.env.GROQ_API_KEY;
-const groq = createGroq({ apiKey: groqApiKey });
 
 interface QueryBenchmarkItem {
   id: string;
@@ -128,17 +124,16 @@ async function runBenchmark() {
 
     // 2. Build Prompt & LLM Generation
     const prompt = buildContextPrompt(item.query, verses, item.translation);
-    console.log(`\n--- 2. Generation Execution (Groq Llama 3.1 8B Instant) ---`);
-    
-    await new Promise((r) => setTimeout(r, 1500));
-    let llmStart = Date.now();
+    console.log(`\n--- 2. Generation Execution (${getEvalProviderLabel()}) ---`);
+
+    await new Promise((r) => setTimeout(r, 1000));
+    const llmStart = Date.now();
     let responseText = "";
     let llmLatency = 0;
 
     try {
-      const llmResult = await generateText({
-        model: groq(process.env.GROQ_PRIMARY_MODEL || 'openai/gpt-oss-20b'),
-        prompt: prompt,
+      const llmResult = await generateEvalCompletion({
+        prompt,
         temperature: 0.1,
       });
       llmLatency = Date.now() - llmStart;
@@ -155,12 +150,9 @@ async function runBenchmark() {
 
     // 3. Citation Validity Check
     const extractedRefs = extractDirectReferences(responseText);
-    const citationStrings = extractedRefs.map(r => `${r.book} ${r.chapter}:${r.verse}`);
-    const retrievedSet = new Set(verses.map(v => v.reference.toUpperCase()));
-    const validCitations = citationStrings.filter(c => {
-      const upper = c.toUpperCase();
-      return Array.from(retrievedSet).some(ret => ret === upper || ret.startsWith(upper + "-") || upper.startsWith(ret));
-    });
+    const citationStrings = extractedRefs.map(r => `${r.book} ${r.chapter}:${r.verse}${r.endVerse ? `-${r.endVerse}` : ''}`);
+    const retrievedRefs = verses.map(v => v.reference);
+    const validCitations = citationStrings.filter(c => checkRefMatch(c, retrievedRefs));
     const citationValidity = citationStrings.length === 0 ? 1 : validCitations.length / citationStrings.length;
 
     console.log(`\n--- 4. Citation Grounding Audit ---`);

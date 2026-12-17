@@ -83,14 +83,14 @@ def parse_args() -> argparse.Namespace:
     )
     p.add_argument(
         "--judge-provider",
-        choices=["groq", "openai", "nvidia", "orcarouter"],
-        default="orcarouter" if os.getenv("ORCAROUTER_API_KEY") else ("nvidia" if os.getenv("NVIDIA_API_KEY") else "groq"),
-        help="LLM Judge Provider (default: orcarouter using ORCAROUTER_API_KEY)",
+        choices=["meta", "groq", "openai", "nvidia", "orcarouter"],
+        default="meta" if os.getenv("MODEL_API_KEY") else ("orcarouter" if os.getenv("ORCAROUTER_API_KEY") else ("nvidia" if os.getenv("NVIDIA_API_KEY") else "groq")),
+        help="LLM Judge Provider (default: meta using MODEL_API_KEY when present)",
     )
     p.add_argument(
         "--judge-model",
         default="",
-        help="Model name for the judge (defaults: orcarouter/auto for orcarouter, meta/llama-3.1-8b-instruct for nvidia, openai/gpt-oss-20b for groq, gpt-4o-mini for openai)",
+        help="Model name for the judge (defaults: muse-ember-1.0 for meta, orcarouter/auto for orcarouter, meta/llama-3.1-8b-instruct for nvidia, openai/gpt-oss-20b for groq, gpt-4o-mini for openai)",
     )
     p.add_argument(
         "--output",
@@ -338,6 +338,23 @@ def get_ragas_judge(provider: str, model_name: str):
             timeout=60
         )
         ragas_llm = LangchainLLMWrapper(chat_llm)
+    elif provider == "meta":
+        from langchain_openai import ChatOpenAI
+        meta_api_key = os.getenv("MODEL_API_KEY")
+        if not meta_api_key:
+            raise ValueError("MODEL_API_KEY environment variable is missing for Meta judge.")
+        model = model_name or "muse-ember-1.0"
+        print(f"  [ragas] Using Meta Responses Judge: {model}")
+        chat_llm = ChatOpenAI(
+            base_url="https://api.meta.ai/v1",
+            api_key=meta_api_key,
+            model=model,
+            temperature=0.0,
+            max_tokens=4096,
+            timeout=60,
+            use_responses_api=True,
+        )
+        ragas_llm = LangchainLLMWrapper(chat_llm)
     elif provider == "openai":
         from langchain_openai import ChatOpenAI
         openai_api_key = os.getenv("OPENAI_API_KEY")
@@ -440,7 +457,14 @@ def get_deepeval_judge(provider: str, model_name: str):
         import re, json, asyncio, requests, time
         from langchain_openai import ChatOpenAI
 
-        if provider == "orcarouter":
+        if provider == "meta":
+            api_key = os.getenv("MODEL_API_KEY")
+            if not api_key:
+                raise ValueError("MODEL_API_KEY environment variable is missing for Meta judge.")
+            target_model = model_name or "muse-ember-1.0"
+            base_url = "https://api.meta.ai/v1"
+            print(f"  [deepeval] Using Meta Responses Judge: {target_model}")
+        elif provider == "orcarouter":
             api_key = os.getenv("ORCAROUTER_API_KEY")
             if not api_key:
                 raise ValueError("ORCAROUTER_API_KEY environment variable is missing for OrcaRouter judge.")
@@ -488,20 +512,43 @@ def get_deepeval_judge(provider: str, model_name: str):
                 return None
 
             def generate(self, prompt: str) -> str:
-                time.sleep(1.5)
-                url = f"{self.base_url.rstrip('/')}/chat/completions"
+                time.sleep(1.0)
                 headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
-                payload = {
-                    "model": self.model_name,
-                    "messages": [{"role": "user", "content": prompt}],
-                    "temperature": 0.0,
-                    "max_tokens": 4096
-                }
+                is_meta_responses = self.base_url.rstrip("/") == "https://api.meta.ai/v1"
+                url = f"{self.base_url.rstrip('/')}/responses" if is_meta_responses else f"{self.base_url.rstrip('/')}/chat/completions"
+                payload = (
+                    {
+                        "model": self.model_name,
+                        "input": prompt,
+                        "stream": False,
+                        "reasoning": {"effort": "low"},
+                        "temperature": 0.0,
+                        "max_output_tokens": 4096,
+                    }
+                    if is_meta_responses
+                    else {
+                        "model": self.model_name,
+                        "messages": [{"role": "user", "content": prompt}],
+                        "temperature": 0.0,
+                        "max_tokens": 4096,
+                    }
+                )
                 for attempt in range(1, 4):
                     try:
                         res = requests.post(url, headers=headers, json=payload, timeout=60)
                         if res.status_code == 200:
-                            content = res.json()["choices"][0]["message"]["content"]
+                            body = res.json()
+                            if is_meta_responses:
+                                parts = [
+                                    part.get("text", "")
+                                    for item in body.get("output", [])
+                                    if item.get("type") == "message"
+                                    for part in item.get("content", [])
+                                    if part.get("type") == "output_text"
+                                ]
+                                content = "".join(parts)
+                            else:
+                                content = body["choices"][0]["message"]["content"]
                             return extract_clean_json(str(content))
                         elif res.status_code == 429:
                             time.sleep(2 ** attempt)
@@ -536,6 +583,23 @@ def get_deepeval_judge(provider: str, model_name: str):
 
         return CustomLLMJudge()
 
+    elif provider == "meta":
+        from langchain_openai import ChatOpenAI
+        meta_api_key = os.getenv("MODEL_API_KEY")
+        if not meta_api_key:
+            raise ValueError("MODEL_API_KEY environment variable is missing for Meta judge.")
+        model = model_name or "muse-ember-1.0"
+        print(f"  [ragas] Using Meta Responses Judge: {model}")
+        chat_llm = ChatOpenAI(
+            base_url="https://api.meta.ai/v1",
+            api_key=meta_api_key,
+            model=model,
+            temperature=0.0,
+            max_tokens=4096,
+            timeout=60,
+            use_responses_api=True,
+        )
+        ragas_llm = LangchainLLMWrapper(chat_llm)
     elif provider == "openai":
         from langchain_openai import ChatOpenAI
         openai_api_key = os.getenv("OPENAI_API_KEY")
@@ -698,7 +762,12 @@ def main() -> None:
     print(f"  Server:         {args.base_url}")
     print(f"  Framework:      {args.framework}")
     print(f"  Judge Provider: {args.judge_provider}")
-    print(f"  Judge Model:    {args.judge_model or ('openai/gpt-oss-20b' if args.judge_provider == 'groq' else 'gpt-4o-mini')}")
+    default_judge_model = (
+        "muse-ember-1.0" if args.judge_provider == "meta"
+        else "openai/gpt-oss-20b" if args.judge_provider == "groq"
+        else "gpt-4o-mini"
+    )
+    print(f"  Judge Model:    {args.judge_model or default_judge_model}")
     print(f"  Translation:    {args.translation}")
     print(f"  Limit:          {args.limit or 'all'}")
     print(f"  Categories:     {args.categories or 'all'}")

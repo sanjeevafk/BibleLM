@@ -1,19 +1,16 @@
 import { retrieveContextForQuery } from '../lib/retrieval/pipeline';
 import { buildContextPrompt } from '../lib/prompts';
 import { classifyAndRewriteQuery } from '../worker/lib/query-classifier';
-import { generateText } from 'ai';
-import { createGroq } from '@ai-sdk/groq';
+import { generateEvalCompletion, getEvalProviderLabel } from './eval-llm';
 import * as dotenv from 'dotenv';
 import * as path from 'path';
 
 dotenv.config({ path: path.resolve(process.cwd(), '.env.local') });
 
-const groqApiKey = process.env.GROQ_API_KEY;
-if (!groqApiKey) {
-  console.error("GROQ_API_KEY missing from environment");
+if (!process.env.MODEL_API_KEY && !process.env.GROQ_API_KEY) {
+  console.error("MODEL_API_KEY or GROQ_API_KEY missing from environment");
   process.exit(1);
 }
-const groq = createGroq({ apiKey: groqApiKey });
 
 interface ConversationTurn {
   userQuery: string;
@@ -241,15 +238,14 @@ async function runMultiTurnEval() {
       let assistantText = "";
 
       try {
-        const result = await (generateText as any)({
-          model: groq(process.env.GROQ_PRIMARY_MODEL || 'openai/gpt-oss-20b'),
-          prompt: prompt,
+        const result = await generateEvalCompletion({
+          prompt,
           temperature: 0.1,
-          maxTokens: 400,
+          maxTokens: 600,
         });
         assistantText = result.text;
       } catch (err: any) {
-        console.error(`LLM Generation Error:`, err.message);
+        console.error(`LLM Generation Error (${getEvalProviderLabel()}):`, err.message);
         assistantText = `ERROR: ${err.message}`;
       }
       const genLatency = Date.now() - genStart;
