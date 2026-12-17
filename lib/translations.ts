@@ -10,11 +10,28 @@ type IndexedVerse = { text?: string };
 const DATA_DIR = path.join(/* turbopackIgnore: true */ process.cwd(), 'data', 'translations');
 const INDEX_PATH = path.join(/* turbopackIgnore: true */ process.cwd(), 'data', 'translations-index.json');
 
+export type TranslationAssetFetcher = {
+  fetch: (request: Request) => Promise<Response>;
+};
+
+const ASSET_ORIGIN = 'https://assets.invalid';
 const indexCache: Record<string, Record<string, string>> = {};
 const MAX_CACHED_TRANSLATION_BOOKS = 100;
 const bookCache = new Map<string, TranslationBook | null>();
 const inFlight = new Map<string, Promise<TranslationBook | null>>();
+let assetFetcher: TranslationAssetFetcher | null = null;
+let indexInFlight: Promise<boolean> | null = null;
 const SILENT_TRANSLATION_WARNINGS = process.env.BIBLELM_SILENT_TRANSLATION_WARNINGS === '1';
+
+export function setTranslationAssetFetcher(fetcher: TranslationAssetFetcher | null | undefined): void {
+  assetFetcher = fetcher ?? null;
+}
+
+export function clearTranslationCache(): void {
+  bookCache.clear();
+  inFlight.clear();
+  indexInFlight = null;
+}
 
 function sanitizeLogToken(val: unknown): string {
   const str = String(val ?? '').trim();
@@ -306,6 +323,63 @@ function loadIndexSync(): void {
 
 loadIndexSync();
 
+function isSafeRelativeAssetName(file: string): boolean {
+  return Boolean(
+    file &&
+    !file.includes('..') &&
+    !path.isAbsolute(file) &&
+    !file.includes('/') &&
+    !file.includes('\\')
+  );
+}
+
+function toPlainJsonAssetName(file: string): string {
+  const base = file.replace(/\.(br|gz)$/, '');
+  return base.endsWith('.json') ? base : `${base}.json`;
+}
+
+async function fetchJsonAsset<T>(pathname: string): Promise<T | null> {
+  if (!assetFetcher) return null;
+  try {
+    const res = await assetFetcher.fetch(new Request(`${ASSET_ORIGIN}${pathname}`));
+    if (!res?.ok) return null;
+    const contentType = res.headers?.get('content-type') || '';
+    if (contentType.toLowerCase().includes('text/html')) return null;
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
+async function ensureIndexLoaded(): Promise<boolean> {
+  if (Object.keys(indexCache).length > 0) return true;
+  if (!assetFetcher) return false;
+  if (!indexInFlight) {
+    indexInFlight = fetchJsonAsset<Record<string, Record<string, string>>>('/data/translations-index.json')
+      .then((parsed) => {
+        if (!parsed) return false;
+        for (const [translation, books] of Object.entries(parsed)) {
+          indexCache[translation.toUpperCase()] = books;
+        }
+        return Object.keys(indexCache).length > 0;
+      })
+      .finally(() => {
+        indexInFlight = null;
+      });
+  }
+  return indexInFlight;
+}
+
+function setBookCache(key: string, value: TranslationBook | null): void {
+  if (bookCache.has(key)) {
+    bookCache.delete(key);
+  } else if (bookCache.size >= MAX_CACHED_TRANSLATION_BOOKS) {
+    const oldestKey = bookCache.keys().next().value;
+    if (oldestKey !== undefined) bookCache.delete(oldestKey);
+  }
+  bookCache.set(key, value);
+}
+
 function getBibleIndex(): Record<string, IndexedVerse> {
   return getSharedBibleIndex();
 }
@@ -334,40 +408,60 @@ async function loadBook(translationRaw: string, bookRaw: string): Promise<Transl
   const book = normalizeBook(bookRaw);
   const key = `${translation}:${book}`;
   const existing = bookCache.get(key);
-  if (existing !== undefined) return existing;
+  if (existing !== undefined) {
+    if (existing !== null) {
+      bookCache.delete(key);
+      bookCache.set(key, existing);
+    }
+    return existing;
+  }
   const pending = inFlight.get(key);
   if (pending) return pending;
 
+  const indexReady = await ensureIndexLoaded();
+  if (!indexReady) {
+    warnTranslation('[translations] Index unavailable', translation, book);
+    return null;
+  }
+
   const file = indexCache[translation]?.[book];
-  if (!file || file.includes('..') || path.isAbsolute(file) || file.includes('/') || file.includes('\\')) {
+  if (!isSafeRelativeAssetName(file || '')) {
     warnTranslation('[translations] Missing or invalid index mapping', translation, book);
-    bookCache.set(key, null);
+    setBookCache(key, null);
     return null;
   }
 
   const loader = (async () => {
     try {
       const filePath = path.join(DATA_DIR, file);
-      if (typeof fs.existsSync === 'function' && !fs.existsSync(filePath)) {
-        bookCache.set(key, null);
-        return null;
+      if (typeof fs.existsSync === 'function' && fs.existsSync(filePath)) {
+        const raw = await fs.promises.readFile(filePath);
+        let inflated: string;
+        if (file.endsWith('.br')) {
+          inflated = (await brotliDecompress(raw)).toString('utf8');
+        } else if (file.endsWith('.gz')) {
+          inflated = (await gunzip(raw)).toString('utf8');
+        } else {
+          inflated = raw.toString('utf8');
+        }
+        const data = JSON.parse(inflated) as TranslationBook;
+        setBookCache(key, data);
+        return data;
       }
-      const raw = await fs.promises.readFile(filePath);
-      let inflated: string;
-      if (file.endsWith('.br')) {
-        inflated = (await brotliDecompress(raw)).toString('utf8');
-      } else if (file.endsWith('.gz')) {
-        inflated = (await gunzip(raw)).toString('utf8');
-      } else {
-        inflated = raw.toString('utf8');
+
+      if (assetFetcher) {
+        const assetFile = toPlainJsonAssetName(file);
+        if (isSafeRelativeAssetName(assetFile)) {
+          const assetData = await fetchJsonAsset<TranslationBook>(`/data/translations/${assetFile}`);
+          if (assetData) {
+            setBookCache(key, assetData);
+            return assetData;
+          }
+        }
       }
-      const data = JSON.parse(inflated) as TranslationBook;
-      if (bookCache.size >= MAX_CACHED_TRANSLATION_BOOKS) {
-        const oldestKey = bookCache.keys().next().value;
-        if (oldestKey !== undefined) bookCache.delete(oldestKey);
-      }
-      bookCache.set(key, data);
-      return data;
+
+      warnTranslation('[translations] Translation book unavailable', translation, book);
+      return null;
     } catch {
       warnTranslation('[translations] Translation book load failed', translation, book);
       // Do not permanently cache transient parse/IO failures.

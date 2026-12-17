@@ -1,4 +1,5 @@
 import { retrieveContextForQuery } from '../../lib/retrieval/pipeline';
+import { setTranslationAssetFetcher } from '../../lib/translations';
 import { generateWithFallback } from '../../lib/llm-fallback';
 import { scrubInvalidCitations } from '../lib/citation-scrubber';
 import { normalizeResponseContent, formatDirectScriptureResponse } from '../lib/response-normalizer';
@@ -26,6 +27,7 @@ function secretsMatch(provided: string, expected: string): boolean {
 }
 
 export async function handleEvaluate(req: Request, env?: WorkerEnv) {
+  if (env?.ASSETS) setTranslationAssetFetcher(env.ASSETS);
   const evalSecret = env?.EVAL_SECRET || process.env.EVAL_SECRET;
   const isProd = process.env.NODE_ENV === 'production';
 

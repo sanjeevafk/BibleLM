@@ -11,6 +11,7 @@ import type { Ai } from '@cloudflare/workers-types';
 import { createUIMessageStream, createUIMessageStreamResponse } from 'ai';
 import { buildCacheKey, getCachedResponse, setCachedResponse } from '../../lib/cache';
 import type { ChatTurn } from '../../lib/canon';
+import { setTranslationAssetFetcher } from '../../lib/translations';
 import { generateWithFallback } from '../../lib/llm-fallback';
 import type { VerseContext } from '../../lib/bible-fetch';
 import { ENABLE_RETRIEVAL_DEBUG } from '../../lib/feature-flags';
@@ -725,6 +726,7 @@ function streamUncachedLlmResponse(options: {
 // ---------------------------------------------------------------------------
 
 export async function POST(req: Request, env?: WorkerEnv) {
+  if (env?.ASSETS) setTranslationAssetFetcher(env.ASSETS);
   const requestId = randomUUID();
   const requestStartedAt = performance.now();
   const latencyMetrics = createLatencyMetrics();

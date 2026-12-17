@@ -3,6 +3,7 @@ import { handleChat } from './routes/chat';
 import { handleHealth } from './routes/health';
 import { handleEvaluate } from './routes/evaluate';
 import { handleKeepAlive } from './routes/keep-alive';
+import { setTranslationAssetFetcher } from '../lib/translations';
 
 const CORS_ALLOWED_METHODS = 'GET,HEAD,PUT,POST,DELETE,PATCH,QUERY';
 
@@ -58,6 +59,7 @@ export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     try {
       propagateEnvironment(env);
+      if (env?.ASSETS) setTranslationAssetFetcher(env.ASSETS);
 
       if (request.method === 'OPTIONS') {
         return createPreflightResponse(request);
