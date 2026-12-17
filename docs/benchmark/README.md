@@ -54,6 +54,8 @@ Matching is case-insensitive and accepts ranged references that start with the e
   - Enables conditional neural re-ranking via Workers AI (`@cf/baai/bge-reranker-base`). Default on; only fires when the gate passes and the `AI` binding is present.
 - `ENABLE_TSK_EXPANSION_GATING`
   - Enables TSK expansion gating.
+- `ENABLE_GRAPH_RAG`
+  - Enables multi-hop TSK GraphRAG expansion (off by default).
 - `ENABLE_RETRIEVAL_DEBUG`
   - Enables retrieval/debug diagnostics across the route and retrieval pipeline.
 
@@ -65,10 +67,16 @@ These flags support safe rollback and controlled production rollout. They can al
   - Writes: `docs/benchmark/latest-report.json` and `docs/benchmark/latest-report.md`
   - Compare against the tracked baseline snapshots: `docs/benchmark/live-report-2026-09-04.json` and `docs/benchmark/heldout-report-2026-09-04.json`
 - `npm run benchmark:live`
-  - Executes real retrieval calls using the scenario fixture set.
-  - Runs in JSON-only benchmark mode (`BIBLELM_DISABLE_DB=1`, `BIBLELM_DISABLE_EXTERNAL_FALLBACK=1`) for deterministic local results without PostgreSQL or external APIs.
+  - Executes real retrieval calls across all 53 scenarios in `tests/benchmark/fixtures/scenarios.json`.
+  - Runs in JSON-only benchmark mode (`BIBLELM_DISABLE_DB=1`, `BIBLELM_DISABLE_EXTERNAL_FALLBACK=1`) for deterministic local results without remote DB (Turso/PostgreSQL) or external APIs.
+- `npm run benchmark:heldout`
+  - Runs the reserved held-out subset (17/53 scenarios: every 4th scenario + all adversarial) for quality reporting.
 - `npm run benchmark:regression`
-  - Fails on retrieval, latency, or citation-grounding regressions.
+  - Fails on retrieval, latency, or citation-grounding regressions in `docs/benchmark/latest-report.json`.
+- `npm run benchmark:speedup`
+  - Benchmarks zero-LLM `scripture-engine:instant` direct-reference routing and canonical cache-key convergence.
+- `npm run benchmark:contract`
+  - Verifies the structured route response contract (`analysis`, `sections`).
 - `npm run benchmark:flags`
   - Prints the active retrieval rollout flags.
 

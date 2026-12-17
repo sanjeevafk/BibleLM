@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-09-05T13:56:34.557Z",
+  "generated_at": "2026-12-17T15:26:51.022Z",
   "mode": "live",
   "notes": [
     "Retrieval-quality benchmark: real retrieveContextForQuery calls, no LLM.",
@@ -1613,35 +1613,35 @@
     }
   ],
   "baseline_metrics": {
-    "total_latency_ms": 133.57,
-    "retrieval_latency_ms": 133.55,
+    "total_latency_ms": 19.42,
+    "retrieval_latency_ms": 19.42,
     "llm_latency_ms": 0,
-    "p50_latency": 15,
-    "p95_latency": 677,
-    "precision_at_5": 0.15,
+    "p50_latency": 9,
+    "p95_latency": 63,
+    "precision_at_5": 0.21,
     "citation_validity_rate": 1,
-    "hit_at_1": 0.25,
-    "hit_at_5": 0.4,
-    "mrr": 0.31
+    "hit_at_1": 0.32,
+    "hit_at_5": 0.47,
+    "mrr": 0.38
   },
   "post_optimization_metrics": {
-    "total_latency_ms": 14.64,
-    "retrieval_latency_ms": 7.47,
+    "total_latency_ms": 0.08,
+    "retrieval_latency_ms": 0,
     "llm_latency_ms": 0,
-    "p50_latency": 14,
-    "p95_latency": 35,
-    "precision_at_5": 0.15,
+    "p50_latency": 0,
+    "p95_latency": 1,
+    "precision_at_5": 0.21,
     "citation_validity_rate": 1,
-    "hit_at_1": 0.25,
-    "hit_at_5": 0.4,
-    "mrr": 0.31
+    "hit_at_1": 0.32,
+    "hit_at_5": 0.47,
+    "mrr": 0.38
   },
   "performance_deltas": {
-    "total_latency_ms": -118.93,
-    "retrieval_latency_ms": -126.08,
+    "total_latency_ms": -19.34,
+    "retrieval_latency_ms": -19.42,
     "llm_latency_ms": 0,
-    "p50_latency": -1,
-    "p95_latency": -642,
+    "p50_latency": -9,
+    "p95_latency": -62,
     "precision_at_5": 0,
     "citation_validity_rate": 0,
     "hit_at_1": 0,
@@ -1654,11 +1654,11 @@
       "category": "passage",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 2103,
-        "retrieval_latency_ms": 2103,
+        "total_latency_ms": 266,
+        "retrieval_latency_ms": 266,
         "llm_latency_ms": 0,
-        "p50_latency": 2103,
-        "p95_latency": 2103,
+        "p50_latency": 266,
+        "p95_latency": 266,
         "precision_at_5": 0.8,
         "citation_validity_rate": 1,
         "hit_at_1": 1,
@@ -1666,11 +1666,11 @@
         "mrr": 1
       },
       "optimized": {
-        "total_latency_ms": 6,
-        "retrieval_latency_ms": 2,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 6,
-        "p95_latency": 6,
+        "p50_latency": 0,
+        "p95_latency": 0,
         "precision_at_5": 0.8,
         "citation_validity_rate": 1,
         "hit_at_1": 1,
@@ -1678,11 +1678,11 @@
         "mrr": 1
       },
       "delta": {
-        "total_latency_ms": -2097,
-        "retrieval_latency_ms": -2101,
+        "total_latency_ms": -266,
+        "retrieval_latency_ms": -266,
         "llm_latency_ms": 0,
-        "p50_latency": -2097,
-        "p95_latency": -2097,
+        "p50_latency": -266,
+        "p95_latency": -266,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -1709,35 +1709,35 @@
       "category": "passage",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 677,
-        "retrieval_latency_ms": 677,
+        "total_latency_ms": 15,
+        "retrieval_latency_ms": 15,
         "llm_latency_ms": 0,
-        "p50_latency": 677,
-        "p95_latency": 677,
-        "precision_at_5": 0.2,
+        "p50_latency": 15,
+        "p95_latency": 15,
+        "precision_at_5": 1,
         "citation_validity_rate": 1,
         "hit_at_1": 1,
         "hit_at_5": 1,
         "mrr": 1
       },
       "optimized": {
-        "total_latency_ms": 19,
-        "retrieval_latency_ms": 6,
+        "total_latency_ms": 1,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 19,
-        "p95_latency": 19,
-        "precision_at_5": 0.2,
+        "p50_latency": 1,
+        "p95_latency": 1,
+        "precision_at_5": 1,
         "citation_validity_rate": 1,
         "hit_at_1": 1,
         "hit_at_5": 1,
         "mrr": 1
       },
       "delta": {
-        "total_latency_ms": -658,
-        "retrieval_latency_ms": -671,
+        "total_latency_ms": -14,
+        "retrieval_latency_ms": -15,
         "llm_latency_ms": 0,
-        "p50_latency": -658,
-        "p95_latency": -658,
+        "p50_latency": -14,
+        "p95_latency": -14,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -1745,18 +1745,10 @@
         "mrr": 0
       },
       "baseline_top_refs": [
-        "PSA 23:1-6",
-        "JHN 10:11",
-        "ISA 43:2",
-        "GEN 13:17",
-        "JHN 10:9"
+        "PSA 23:1-6"
       ],
       "optimized_top_refs": [
-        "PSA 23:1-6",
-        "JHN 10:11",
-        "ISA 43:2",
-        "GEN 13:17",
-        "JHN 10:9"
+        "PSA 23:1-6"
       ]
     },
     {
@@ -1764,11 +1756,11 @@
       "category": "passage",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 107,
-        "retrieval_latency_ms": 107,
+        "total_latency_ms": 10,
+        "retrieval_latency_ms": 10,
         "llm_latency_ms": 0,
-        "p50_latency": 107,
-        "p95_latency": 107,
+        "p50_latency": 10,
+        "p95_latency": 10,
         "precision_at_5": 0.2,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -1776,11 +1768,11 @@
         "mrr": 0.25
       },
       "optimized": {
-        "total_latency_ms": 13,
-        "retrieval_latency_ms": 7,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 13,
-        "p95_latency": 13,
+        "p50_latency": 0,
+        "p95_latency": 0,
         "precision_at_5": 0.2,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -1788,11 +1780,11 @@
         "mrr": 0.25
       },
       "delta": {
-        "total_latency_ms": -94,
-        "retrieval_latency_ms": -100,
+        "total_latency_ms": -10,
+        "retrieval_latency_ms": -10,
         "llm_latency_ms": 0,
-        "p50_latency": -94,
-        "p95_latency": -94,
+        "p50_latency": -10,
+        "p95_latency": -10,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -1800,16 +1792,16 @@
         "mrr": 0
       },
       "baseline_top_refs": [
-        "EPH 1:2-4",
-        "LUK 14:14-16",
-        "LUK 18:23-25",
+        "EPH 1:3",
+        "LUK 14:15",
+        "LUK 18:24",
         "LUK 6:20",
         "LUK 19:11"
       ],
       "optimized_top_refs": [
-        "EPH 1:2-4",
-        "LUK 14:14-16",
-        "LUK 18:23-25",
+        "EPH 1:3",
+        "LUK 14:15",
+        "LUK 18:24",
         "LUK 6:20",
         "LUK 19:11"
       ]
@@ -1819,11 +1811,11 @@
       "category": "passage",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 617,
-        "retrieval_latency_ms": 616,
+        "total_latency_ms": 3,
+        "retrieval_latency_ms": 3,
         "llm_latency_ms": 0,
-        "p50_latency": 617,
-        "p95_latency": 617,
+        "p50_latency": 3,
+        "p95_latency": 3,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -1831,11 +1823,11 @@
         "mrr": 0
       },
       "optimized": {
-        "total_latency_ms": 13,
-        "retrieval_latency_ms": 7,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 13,
-        "p95_latency": 13,
+        "p50_latency": 0,
+        "p95_latency": 0,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -1843,11 +1835,11 @@
         "mrr": 0
       },
       "delta": {
-        "total_latency_ms": -604,
-        "retrieval_latency_ms": -609,
+        "total_latency_ms": -3,
+        "retrieval_latency_ms": -3,
         "llm_latency_ms": 0,
-        "p50_latency": -604,
-        "p95_latency": -604,
+        "p50_latency": -3,
+        "p95_latency": -3,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -1855,18 +1847,18 @@
         "mrr": 0
       },
       "baseline_top_refs": [
-        "JER 14:7-9",
-        "ECC 12:12-14",
-        "2SA 12:3-5",
         "NUM 7:1",
-        "COL 2:10"
+        "JER 14:8",
+        "EXO 25:31",
+        "JAS 1:4",
+        "JOS 13:17"
       ],
       "optimized_top_refs": [
-        "JER 14:7-9",
-        "ECC 12:12-14",
-        "2SA 12:3-5",
         "NUM 7:1",
-        "COL 2:10"
+        "JER 14:8",
+        "EXO 25:31",
+        "JAS 1:4",
+        "JOS 13:17"
       ]
     },
     {
@@ -1874,11 +1866,11 @@
       "category": "passage",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 162,
-        "retrieval_latency_ms": 162,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 162,
-        "p95_latency": 162,
+        "p50_latency": 0,
+        "p95_latency": 0,
         "precision_at_5": 0.2,
         "citation_validity_rate": 1,
         "hit_at_1": 1,
@@ -1886,11 +1878,11 @@
         "mrr": 1
       },
       "optimized": {
-        "total_latency_ms": 10,
-        "retrieval_latency_ms": 7,
+        "total_latency_ms": 1,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 10,
-        "p95_latency": 10,
+        "p50_latency": 1,
+        "p95_latency": 1,
         "precision_at_5": 0.2,
         "citation_validity_rate": 1,
         "hit_at_1": 1,
@@ -1898,11 +1890,11 @@
         "mrr": 1
       },
       "delta": {
-        "total_latency_ms": -152,
-        "retrieval_latency_ms": -155,
+        "total_latency_ms": 1,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": -152,
-        "p95_latency": -152,
+        "p50_latency": 1,
+        "p95_latency": 1,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -1910,16 +1902,16 @@
         "mrr": 0
       },
       "baseline_top_refs": [
-        "EPH 6:11-13",
-        "PSA 106:1-3",
-        "JOB 15:16-18",
+        "EPH 6:12",
+        "PSA 106:2",
+        "JOB 15:17",
         "1CO 15:46",
         "1SA 14:13"
       ],
       "optimized_top_refs": [
-        "EPH 6:11-13",
-        "PSA 106:1-3",
-        "JOB 15:16-18",
+        "EPH 6:12",
+        "PSA 106:2",
+        "JOB 15:17",
         "1CO 15:46",
         "1SA 14:13"
       ]
@@ -1929,35 +1921,35 @@
       "category": "passage",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 70,
-        "retrieval_latency_ms": 70,
+        "total_latency_ms": 2,
+        "retrieval_latency_ms": 2,
         "llm_latency_ms": 0,
-        "p50_latency": 70,
-        "p95_latency": 70,
-        "precision_at_5": 0,
+        "p50_latency": 2,
+        "p95_latency": 2,
+        "precision_at_5": 1,
         "citation_validity_rate": 1,
-        "hit_at_1": 0,
-        "hit_at_5": 0,
-        "mrr": 0
+        "hit_at_1": 1,
+        "hit_at_5": 1,
+        "mrr": 1
       },
       "optimized": {
-        "total_latency_ms": 15,
-        "retrieval_latency_ms": 9,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 15,
-        "p95_latency": 15,
-        "precision_at_5": 0,
+        "p50_latency": 0,
+        "p95_latency": 0,
+        "precision_at_5": 1,
         "citation_validity_rate": 1,
-        "hit_at_1": 0,
-        "hit_at_5": 0,
-        "mrr": 0
+        "hit_at_1": 1,
+        "hit_at_5": 1,
+        "mrr": 1
       },
       "delta": {
-        "total_latency_ms": -55,
-        "retrieval_latency_ms": -61,
+        "total_latency_ms": -2,
+        "retrieval_latency_ms": -2,
         "llm_latency_ms": 0,
-        "p50_latency": -55,
-        "p95_latency": -55,
+        "p50_latency": -2,
+        "p95_latency": -2,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -1965,18 +1957,10 @@
         "mrr": 0
       },
       "baseline_top_refs": [
-        "MAT 5:27-28",
-        "1CO 6:18",
-        "EPH 5:3",
-        "GAL 5:19",
-        "COL 3:5"
+        "MAT 5:1-20"
       ],
       "optimized_top_refs": [
-        "MAT 5:27-28",
-        "1CO 6:18",
-        "EPH 5:3",
-        "GAL 5:19",
-        "COL 3:5"
+        "MAT 5:1-20"
       ]
     },
     {
@@ -1984,11 +1968,11 @@
       "category": "passage",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 152,
-        "retrieval_latency_ms": 152,
+        "total_latency_ms": 19,
+        "retrieval_latency_ms": 19,
         "llm_latency_ms": 0,
-        "p50_latency": 152,
-        "p95_latency": 152,
+        "p50_latency": 19,
+        "p95_latency": 19,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -1996,11 +1980,11 @@
         "mrr": 0
       },
       "optimized": {
-        "total_latency_ms": 5,
-        "retrieval_latency_ms": 2,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 5,
-        "p95_latency": 5,
+        "p50_latency": 0,
+        "p95_latency": 0,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -2008,11 +1992,11 @@
         "mrr": 0
       },
       "delta": {
-        "total_latency_ms": -147,
-        "retrieval_latency_ms": -150,
+        "total_latency_ms": -19,
+        "retrieval_latency_ms": -19,
         "llm_latency_ms": 0,
-        "p50_latency": -147,
-        "p95_latency": -147,
+        "p50_latency": -19,
+        "p95_latency": -19,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -2020,18 +2004,18 @@
         "mrr": 0
       },
       "baseline_top_refs": [
-        "2KI 4:10-12",
-        "PSA 106:11-13",
-        "JHN 20:29-31",
+        "2KI 4:11",
         "ACT 20:8",
-        "LUK 22:12"
+        "LUK 22:12",
+        "JDG 3:24",
+        "MRK 14:15"
       ],
       "optimized_top_refs": [
-        "2KI 4:10-12",
-        "PSA 106:11-13",
-        "JHN 20:29-31",
+        "2KI 4:11",
         "ACT 20:8",
-        "LUK 22:12"
+        "LUK 22:12",
+        "JDG 3:24",
+        "MRK 14:15"
       ]
     },
     {
@@ -2039,11 +2023,11 @@
       "category": "passage",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 85,
-        "retrieval_latency_ms": 85,
+        "total_latency_ms": 27,
+        "retrieval_latency_ms": 27,
         "llm_latency_ms": 0,
-        "p50_latency": 85,
-        "p95_latency": 85,
+        "p50_latency": 27,
+        "p95_latency": 27,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -2051,11 +2035,11 @@
         "mrr": 0
       },
       "optimized": {
-        "total_latency_ms": 16,
-        "retrieval_latency_ms": 8,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 16,
-        "p95_latency": 16,
+        "p50_latency": 0,
+        "p95_latency": 0,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -2063,11 +2047,11 @@
         "mrr": 0
       },
       "delta": {
-        "total_latency_ms": -69,
-        "retrieval_latency_ms": -77,
+        "total_latency_ms": -27,
+        "retrieval_latency_ms": -27,
         "llm_latency_ms": 0,
-        "p50_latency": -69,
-        "p95_latency": -69,
+        "p50_latency": -27,
+        "p95_latency": -27,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -2075,18 +2059,18 @@
         "mrr": 0
       },
       "baseline_top_refs": [
-        "2TI 2:1-3",
-        "ROM 14:21-23",
-        "PSA 20:6-8",
+        "2TI 2:2",
+        "ISA 1:26",
         "ISA 1:21",
-        "JOS 24:22"
+        "1CO 4:2",
+        "ROM 14:22"
       ],
       "optimized_top_refs": [
-        "2TI 2:1-3",
-        "ROM 14:21-23",
-        "PSA 20:6-8",
+        "2TI 2:2",
+        "ISA 1:26",
         "ISA 1:21",
-        "JOS 24:22"
+        "1CO 4:2",
+        "ROM 14:22"
       ]
     },
     {
@@ -2094,11 +2078,11 @@
       "category": "topical",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 144,
-        "retrieval_latency_ms": 144,
+        "total_latency_ms": 6,
+        "retrieval_latency_ms": 6,
         "llm_latency_ms": 0,
-        "p50_latency": 144,
-        "p95_latency": 144,
+        "p50_latency": 6,
+        "p95_latency": 6,
         "precision_at_5": 0.6,
         "citation_validity_rate": 1,
         "hit_at_1": 1,
@@ -2106,11 +2090,11 @@
         "mrr": 1
       },
       "optimized": {
-        "total_latency_ms": 16,
-        "retrieval_latency_ms": 9,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 16,
-        "p95_latency": 16,
+        "p50_latency": 0,
+        "p95_latency": 0,
         "precision_at_5": 0.6,
         "citation_validity_rate": 1,
         "hit_at_1": 1,
@@ -2118,11 +2102,11 @@
         "mrr": 1
       },
       "delta": {
-        "total_latency_ms": -128,
-        "retrieval_latency_ms": -135,
+        "total_latency_ms": -6,
+        "retrieval_latency_ms": -6,
         "llm_latency_ms": 0,
-        "p50_latency": -128,
-        "p95_latency": -128,
+        "p50_latency": -6,
+        "p95_latency": -6,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -2149,35 +2133,35 @@
       "category": "topical",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 128,
-        "retrieval_latency_ms": 128,
+        "total_latency_ms": 9,
+        "retrieval_latency_ms": 9,
         "llm_latency_ms": 0,
-        "p50_latency": 128,
-        "p95_latency": 128,
+        "p50_latency": 9,
+        "p95_latency": 9,
         "precision_at_5": 0.2,
         "citation_validity_rate": 1,
-        "hit_at_1": 0,
+        "hit_at_1": 1,
         "hit_at_5": 1,
-        "mrr": 0.5
+        "mrr": 1
       },
       "optimized": {
-        "total_latency_ms": 12,
-        "retrieval_latency_ms": 7,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 12,
-        "p95_latency": 12,
+        "p50_latency": 0,
+        "p95_latency": 0,
         "precision_at_5": 0.2,
         "citation_validity_rate": 1,
-        "hit_at_1": 0,
+        "hit_at_1": 1,
         "hit_at_5": 1,
-        "mrr": 0.5
+        "mrr": 1
       },
       "delta": {
-        "total_latency_ms": -116,
-        "retrieval_latency_ms": -121,
+        "total_latency_ms": -9,
+        "retrieval_latency_ms": -9,
         "llm_latency_ms": 0,
-        "p50_latency": -116,
-        "p95_latency": -116,
+        "p50_latency": -9,
+        "p95_latency": -9,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -2185,22 +2169,132 @@
         "mrr": 0
       },
       "baseline_top_refs": [
-        "MRK 1:3-5",
-        "EPH 4:31-32",
-        "LUK 24:46-48",
-        "LUK 3:3",
-        "ACT 5:31"
+        "EPH 4:32",
+        "EXO 37:9",
+        "EXO 25:20",
+        "1PE 2:10",
+        "EXO 31:7"
       ],
       "optimized_top_refs": [
-        "MRK 1:3-5",
-        "EPH 4:31-32",
-        "LUK 24:46-48",
-        "LUK 3:3",
-        "ACT 5:31"
+        "EPH 4:32",
+        "EXO 37:9",
+        "EXO 25:20",
+        "1PE 2:10",
+        "EXO 31:7"
       ]
     },
     {
       "id": "TOP-03",
+      "category": "topical",
+      "cacheMode": "miss",
+      "baseline": {
+        "total_latency_ms": 1,
+        "retrieval_latency_ms": 1,
+        "llm_latency_ms": 0,
+        "p50_latency": 1,
+        "p95_latency": 1,
+        "precision_at_5": 0,
+        "citation_validity_rate": 1,
+        "hit_at_1": 0,
+        "hit_at_5": 0,
+        "mrr": 0
+      },
+      "optimized": {
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
+        "llm_latency_ms": 0,
+        "p50_latency": 0,
+        "p95_latency": 0,
+        "precision_at_5": 0,
+        "citation_validity_rate": 1,
+        "hit_at_1": 0,
+        "hit_at_5": 0,
+        "mrr": 0
+      },
+      "delta": {
+        "total_latency_ms": -1,
+        "retrieval_latency_ms": -1,
+        "llm_latency_ms": 0,
+        "p50_latency": -1,
+        "p95_latency": -1,
+        "precision_at_5": 0,
+        "citation_validity_rate": 0,
+        "hit_at_1": 0,
+        "hit_at_5": 0,
+        "mrr": 0
+      },
+      "baseline_top_refs": [
+        "PSA 119:52",
+        "2CO 1:7",
+        "JOB 6:19",
+        "ISA 40:1",
+        "ROM 15:4"
+      ],
+      "optimized_top_refs": [
+        "PSA 119:52",
+        "2CO 1:7",
+        "JOB 6:19",
+        "ISA 40:1",
+        "ROM 15:4"
+      ]
+    },
+    {
+      "id": "TOP-04",
+      "category": "topical",
+      "cacheMode": "miss",
+      "baseline": {
+        "total_latency_ms": 1,
+        "retrieval_latency_ms": 1,
+        "llm_latency_ms": 0,
+        "p50_latency": 1,
+        "p95_latency": 1,
+        "precision_at_5": 0.2,
+        "citation_validity_rate": 1,
+        "hit_at_1": 1,
+        "hit_at_5": 1,
+        "mrr": 1
+      },
+      "optimized": {
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
+        "llm_latency_ms": 0,
+        "p50_latency": 0,
+        "p95_latency": 0,
+        "precision_at_5": 0.2,
+        "citation_validity_rate": 1,
+        "hit_at_1": 1,
+        "hit_at_5": 1,
+        "mrr": 1
+      },
+      "delta": {
+        "total_latency_ms": -1,
+        "retrieval_latency_ms": -1,
+        "llm_latency_ms": 0,
+        "p50_latency": -1,
+        "p95_latency": -1,
+        "precision_at_5": 0,
+        "citation_validity_rate": 0,
+        "hit_at_1": 0,
+        "hit_at_5": 0,
+        "mrr": 0
+      },
+      "baseline_top_refs": [
+        "1TI 6:6",
+        "JOB 15:29",
+        "JOB 6:22",
+        "SNG 8:7",
+        "ECC 3:13"
+      ],
+      "optimized_top_refs": [
+        "1TI 6:6",
+        "JOB 15:29",
+        "JOB 6:22",
+        "SNG 8:7",
+        "ECC 3:13"
+      ]
+    },
+    {
+      "id": "TOP-05",
       "category": "topical",
       "cacheMode": "miss",
       "baseline": {
@@ -2216,231 +2310,11 @@
         "mrr": 0
       },
       "optimized": {
-        "total_latency_ms": 19,
-        "retrieval_latency_ms": 14,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 19,
-        "p95_latency": 19,
-        "precision_at_5": 0,
-        "citation_validity_rate": 1,
-        "hit_at_1": 0,
-        "hit_at_5": 0,
-        "mrr": 0
-      },
-      "delta": {
-        "total_latency_ms": 14,
-        "retrieval_latency_ms": 9,
-        "llm_latency_ms": 0,
-        "p50_latency": 14,
-        "p95_latency": 14,
-        "precision_at_5": 0,
-        "citation_validity_rate": 0,
-        "hit_at_1": 0,
-        "hit_at_5": 0,
-        "mrr": 0
-      },
-      "baseline_top_refs": [
-        "PSA 119:51-53",
-        "ROM 8:23-25",
-        "JOB 17:14-16",
-        "PRO 11:7",
-        "ACT 16:13"
-      ],
-      "optimized_top_refs": [
-        "PSA 119:51-53",
-        "ROM 8:23-25",
-        "JOB 17:14-16",
-        "PRO 11:7",
-        "ACT 16:13"
-      ]
-    },
-    {
-      "id": "TOP-04",
-      "category": "topical",
-      "cacheMode": "miss",
-      "baseline": {
-        "total_latency_ms": 29,
-        "retrieval_latency_ms": 29,
-        "llm_latency_ms": 0,
-        "p50_latency": 29,
-        "p95_latency": 29,
-        "precision_at_5": 0.2,
-        "citation_validity_rate": 1,
-        "hit_at_1": 0,
-        "hit_at_5": 1,
-        "mrr": 0.5
-      },
-      "optimized": {
-        "total_latency_ms": 8,
-        "retrieval_latency_ms": 4,
-        "llm_latency_ms": 0,
-        "p50_latency": 8,
-        "p95_latency": 8,
-        "precision_at_5": 0.2,
-        "citation_validity_rate": 1,
-        "hit_at_1": 0,
-        "hit_at_5": 1,
-        "mrr": 0.5
-      },
-      "delta": {
-        "total_latency_ms": -21,
-        "retrieval_latency_ms": -25,
-        "llm_latency_ms": 0,
-        "p50_latency": -21,
-        "p95_latency": -21,
-        "precision_at_5": 0,
-        "citation_validity_rate": 0,
-        "hit_at_1": 0,
-        "hit_at_5": 0,
-        "mrr": 0
-      },
-      "baseline_top_refs": [
-        "JOB 15:28-30",
-        "1TI 6:5-7",
-        "JOB 6:21-23",
-        "SNG 8:7",
-        "ECC 3:13"
-      ],
-      "optimized_top_refs": [
-        "JOB 15:28-30",
-        "1TI 6:5-7",
-        "JOB 6:21-23",
-        "SNG 8:7",
-        "ECC 3:13"
-      ]
-    },
-    {
-      "id": "TOP-05",
-      "category": "topical",
-      "cacheMode": "miss",
-      "baseline": {
-        "total_latency_ms": 172,
-        "retrieval_latency_ms": 172,
-        "llm_latency_ms": 0,
-        "p50_latency": 172,
-        "p95_latency": 172,
-        "precision_at_5": 0,
-        "citation_validity_rate": 1,
-        "hit_at_1": 0,
-        "hit_at_5": 0,
-        "mrr": 0
-      },
-      "optimized": {
-        "total_latency_ms": 23,
-        "retrieval_latency_ms": 7,
-        "llm_latency_ms": 0,
-        "p50_latency": 23,
-        "p95_latency": 23,
-        "precision_at_5": 0,
-        "citation_validity_rate": 1,
-        "hit_at_1": 0,
-        "hit_at_5": 0,
-        "mrr": 0
-      },
-      "delta": {
-        "total_latency_ms": -149,
-        "retrieval_latency_ms": -165,
-        "llm_latency_ms": 0,
-        "p50_latency": -149,
-        "p95_latency": -149,
-        "precision_at_5": 0,
-        "citation_validity_rate": 0,
-        "hit_at_1": 0,
-        "hit_at_5": 0,
-        "mrr": 0
-      },
-      "baseline_top_refs": [
-        "NUM 4:46-48",
-        "PRO 31:26-28",
-        "2CH 31:20-21",
-        "PRO 10:4",
-        "2CH 29:34"
-      ],
-      "optimized_top_refs": [
-        "NUM 4:46-48",
-        "PRO 31:26-28",
-        "2CH 31:20-21",
-        "PRO 10:4",
-        "2CH 29:34"
-      ]
-    },
-    {
-      "id": "TOP-06",
-      "category": "topical",
-      "cacheMode": "miss",
-      "baseline": {
-        "total_latency_ms": 151,
-        "retrieval_latency_ms": 151,
-        "llm_latency_ms": 0,
-        "p50_latency": 151,
-        "p95_latency": 151,
-        "precision_at_5": 0,
-        "citation_validity_rate": 1,
-        "hit_at_1": 0,
-        "hit_at_5": 0,
-        "mrr": 0
-      },
-      "optimized": {
-        "total_latency_ms": 7,
-        "retrieval_latency_ms": 3,
-        "llm_latency_ms": 0,
-        "p50_latency": 7,
-        "p95_latency": 7,
-        "precision_at_5": 0,
-        "citation_validity_rate": 1,
-        "hit_at_1": 0,
-        "hit_at_5": 0,
-        "mrr": 0
-      },
-      "delta": {
-        "total_latency_ms": -144,
-        "retrieval_latency_ms": -148,
-        "llm_latency_ms": 0,
-        "p50_latency": -144,
-        "p95_latency": -144,
-        "precision_at_5": 0,
-        "citation_validity_rate": 0,
-        "hit_at_1": 0,
-        "hit_at_5": 0,
-        "mrr": 0
-      },
-      "baseline_top_refs": [
-        "ACT 1:13-15",
-        "LEV 7:11-13",
-        "PSA 106:1-3",
-        "JOB 15:17",
-        "1SA 1:12"
-      ],
-      "optimized_top_refs": [
-        "ACT 1:13-15",
-        "LEV 7:11-13",
-        "PSA 106:1-3",
-        "JOB 15:17",
-        "1SA 1:12"
-      ]
-    },
-    {
-      "id": "TOP-07",
-      "category": "topical",
-      "cacheMode": "miss",
-      "baseline": {
-        "total_latency_ms": 15,
-        "retrieval_latency_ms": 15,
-        "llm_latency_ms": 0,
-        "p50_latency": 15,
-        "p95_latency": 15,
-        "precision_at_5": 0,
-        "citation_validity_rate": 1,
-        "hit_at_1": 0,
-        "hit_at_5": 0,
-        "mrr": 0
-      },
-      "optimized": {
-        "total_latency_ms": 10,
-        "retrieval_latency_ms": 5,
-        "llm_latency_ms": 0,
-        "p50_latency": 10,
-        "p95_latency": 10,
+        "p50_latency": 0,
+        "p95_latency": 0,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -2449,7 +2323,7 @@
       },
       "delta": {
         "total_latency_ms": -5,
-        "retrieval_latency_ms": -10,
+        "retrieval_latency_ms": -5,
         "llm_latency_ms": 0,
         "p50_latency": -5,
         "p95_latency": -5,
@@ -2460,18 +2334,128 @@
         "mrr": 0
       },
       "baseline_top_refs": [
-        "2KI 11:15-17",
-        "PRO 23:17-19",
-        "PHP 3:3-5",
-        "PRO 24:20",
-        "2CH 23:15"
+        "NUM 4:47",
+        "2CH 31:21",
+        "PRO 31:27",
+        "PRO 10:4",
+        "2CH 29:34"
       ],
       "optimized_top_refs": [
-        "2KI 11:15-17",
-        "PRO 23:17-19",
-        "PHP 3:3-5",
-        "PRO 24:20",
-        "2CH 23:15"
+        "NUM 4:47",
+        "2CH 31:21",
+        "PRO 31:27",
+        "PRO 10:4",
+        "2CH 29:34"
+      ]
+    },
+    {
+      "id": "TOP-06",
+      "category": "topical",
+      "cacheMode": "miss",
+      "baseline": {
+        "total_latency_ms": 1,
+        "retrieval_latency_ms": 1,
+        "llm_latency_ms": 0,
+        "p50_latency": 1,
+        "p95_latency": 1,
+        "precision_at_5": 0,
+        "citation_validity_rate": 1,
+        "hit_at_1": 0,
+        "hit_at_5": 0,
+        "mrr": 0
+      },
+      "optimized": {
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
+        "llm_latency_ms": 0,
+        "p50_latency": 0,
+        "p95_latency": 0,
+        "precision_at_5": 0,
+        "citation_validity_rate": 1,
+        "hit_at_1": 0,
+        "hit_at_5": 0,
+        "mrr": 0
+      },
+      "delta": {
+        "total_latency_ms": -1,
+        "retrieval_latency_ms": -1,
+        "llm_latency_ms": 0,
+        "p50_latency": -1,
+        "p95_latency": -1,
+        "precision_at_5": 0,
+        "citation_validity_rate": 0,
+        "hit_at_1": 0,
+        "hit_at_5": 0,
+        "mrr": 0
+      },
+      "baseline_top_refs": [
+        "2CH 6:19",
+        "1KI 8:28",
+        "PHP 4:6",
+        "1KI 8:54",
+        "NEH 11:17"
+      ],
+      "optimized_top_refs": [
+        "2CH 6:19",
+        "1KI 8:28",
+        "PHP 4:6",
+        "1KI 8:54",
+        "NEH 11:17"
+      ]
+    },
+    {
+      "id": "TOP-07",
+      "category": "topical",
+      "cacheMode": "miss",
+      "baseline": {
+        "total_latency_ms": 1,
+        "retrieval_latency_ms": 1,
+        "llm_latency_ms": 0,
+        "p50_latency": 1,
+        "p95_latency": 1,
+        "precision_at_5": 0,
+        "citation_validity_rate": 1,
+        "hit_at_1": 0,
+        "hit_at_5": 0,
+        "mrr": 0
+      },
+      "optimized": {
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
+        "llm_latency_ms": 0,
+        "p50_latency": 0,
+        "p95_latency": 0,
+        "precision_at_5": 0,
+        "citation_validity_rate": 1,
+        "hit_at_1": 0,
+        "hit_at_5": 0,
+        "mrr": 0
+      },
+      "delta": {
+        "total_latency_ms": -1,
+        "retrieval_latency_ms": -1,
+        "llm_latency_ms": 0,
+        "p50_latency": -1,
+        "p95_latency": -1,
+        "precision_at_5": 0,
+        "citation_validity_rate": 0,
+        "hit_at_1": 0,
+        "hit_at_5": 0,
+        "mrr": 0
+      },
+      "baseline_top_refs": [
+        "PRO 23:18",
+        "JOB 6:11",
+        "JER 31:17",
+        "PRO 24:14",
+        "JER 29:11"
+      ],
+      "optimized_top_refs": [
+        "PRO 23:18",
+        "JOB 6:11",
+        "JER 31:17",
+        "PRO 24:14",
+        "JER 29:11"
       ]
     },
     {
@@ -2479,11 +2463,11 @@
       "category": "topical",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 35,
-        "retrieval_latency_ms": 35,
+        "total_latency_ms": 11,
+        "retrieval_latency_ms": 11,
         "llm_latency_ms": 0,
-        "p50_latency": 35,
-        "p95_latency": 35,
+        "p50_latency": 11,
+        "p95_latency": 11,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -2491,11 +2475,11 @@
         "mrr": 0
       },
       "optimized": {
-        "total_latency_ms": 17,
-        "retrieval_latency_ms": 8,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 17,
-        "p95_latency": 17,
+        "p50_latency": 0,
+        "p95_latency": 0,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -2503,11 +2487,11 @@
         "mrr": 0
       },
       "delta": {
-        "total_latency_ms": -18,
-        "retrieval_latency_ms": -27,
+        "total_latency_ms": -11,
+        "retrieval_latency_ms": -11,
         "llm_latency_ms": 0,
-        "p50_latency": -18,
-        "p95_latency": -18,
+        "p50_latency": -11,
+        "p95_latency": -11,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -2515,18 +2499,18 @@
         "mrr": 0
       },
       "baseline_top_refs": [
-        "EXO 20:16",
-        "PRO 6:16-19",
-        "EPH 4:25",
-        "PRO 12:22",
-        "2PE 1:5-7"
+        "ROM 5:3",
+        "2TH 3:5",
+        "PSA 42:2",
+        "2TH 1:4",
+        "GEN 11:28"
       ],
       "optimized_top_refs": [
-        "EXO 20:16",
-        "PRO 6:16-19",
-        "EPH 4:25",
-        "PRO 12:22",
-        "2PE 1:5-7"
+        "ROM 5:3",
+        "2TH 3:5",
+        "PSA 42:2",
+        "2TH 1:4",
+        "GEN 11:28"
       ]
     },
     {
@@ -2534,11 +2518,11 @@
       "category": "exegesis",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 9,
-        "retrieval_latency_ms": 9,
+        "total_latency_ms": 12,
+        "retrieval_latency_ms": 12,
         "llm_latency_ms": 0,
-        "p50_latency": 9,
-        "p95_latency": 9,
+        "p50_latency": 12,
+        "p95_latency": 12,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -2546,121 +2530,11 @@
         "mrr": 0
       },
       "optimized": {
-        "total_latency_ms": 16,
-        "retrieval_latency_ms": 8,
-        "llm_latency_ms": 0,
-        "p50_latency": 16,
-        "p95_latency": 16,
-        "precision_at_5": 0,
-        "citation_validity_rate": 1,
-        "hit_at_1": 0,
-        "hit_at_5": 0,
-        "mrr": 0
-      },
-      "delta": {
-        "total_latency_ms": 7,
-        "retrieval_latency_ms": -1,
-        "llm_latency_ms": 0,
-        "p50_latency": 7,
-        "p95_latency": 7,
-        "precision_at_5": 0,
-        "citation_validity_rate": 0,
-        "hit_at_1": 0,
-        "hit_at_5": 0,
-        "mrr": 0
-      },
-      "baseline_top_refs": [
-        "LUK 3:17-19",
-        "GAL 6:14-16",
-        "MRK 10:5-7",
-        "ROM 8:19",
-        "COL 1:15"
-      ],
-      "optimized_top_refs": [
-        "LUK 3:17-19",
-        "GAL 6:14-16",
-        "MRK 10:5-7",
-        "ROM 8:19",
-        "COL 1:15"
-      ]
-    },
-    {
-      "id": "EXG-02",
-      "category": "exegesis",
-      "cacheMode": "miss",
-      "baseline": {
-        "total_latency_ms": 11,
-        "retrieval_latency_ms": 11,
-        "llm_latency_ms": 0,
-        "p50_latency": 11,
-        "p95_latency": 11,
-        "precision_at_5": 0.2,
-        "citation_validity_rate": 1,
-        "hit_at_1": 1,
-        "hit_at_5": 1,
-        "mrr": 1
-      },
-      "optimized": {
-        "total_latency_ms": 21,
-        "retrieval_latency_ms": 11,
-        "llm_latency_ms": 0,
-        "p50_latency": 21,
-        "p95_latency": 21,
-        "precision_at_5": 0.2,
-        "citation_validity_rate": 1,
-        "hit_at_1": 1,
-        "hit_at_5": 1,
-        "mrr": 1
-      },
-      "delta": {
-        "total_latency_ms": 10,
+        "total_latency_ms": 0,
         "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 10,
-        "p95_latency": 10,
-        "precision_at_5": 0,
-        "citation_validity_rate": 0,
-        "hit_at_1": 0,
-        "hit_at_5": 0,
-        "mrr": 0
-      },
-      "baseline_top_refs": [
-        "ROM 8:27-29",
-        "PSA 119:161-163",
-        "ROM 4:13-15",
-        "ROM 9:8",
-        "GAL 3:18"
-      ],
-      "optimized_top_refs": [
-        "ROM 8:27-29",
-        "PSA 119:161-163",
-        "ROM 4:13-15",
-        "ROM 9:8",
-        "GAL 3:18"
-      ]
-    },
-    {
-      "id": "EXG-03",
-      "category": "exegesis",
-      "cacheMode": "miss",
-      "baseline": {
-        "total_latency_ms": 29,
-        "retrieval_latency_ms": 29,
-        "llm_latency_ms": 0,
-        "p50_latency": 29,
-        "p95_latency": 29,
-        "precision_at_5": 0,
-        "citation_validity_rate": 1,
-        "hit_at_1": 0,
-        "hit_at_5": 0,
-        "mrr": 0
-      },
-      "optimized": {
-        "total_latency_ms": 17,
-        "retrieval_latency_ms": 8,
-        "llm_latency_ms": 0,
-        "p50_latency": 17,
-        "p95_latency": 17,
+        "p50_latency": 0,
+        "p95_latency": 0,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -2669,7 +2543,7 @@
       },
       "delta": {
         "total_latency_ms": -12,
-        "retrieval_latency_ms": -21,
+        "retrieval_latency_ms": -12,
         "llm_latency_ms": 0,
         "p50_latency": -12,
         "p95_latency": -12,
@@ -2680,18 +2554,128 @@
         "mrr": 0
       },
       "baseline_top_refs": [
-        "REV 22:12-14",
-        "LUK 23:50-52",
-        "EXO 12:1-3",
-        "LUK 24:19",
-        "JAS 2:17"
+        "LUK 3:18",
+        "ACT 13:32",
+        "ISA 40:9",
+        "PRO 25:25",
+        "ISA 52:7"
       ],
       "optimized_top_refs": [
-        "REV 22:12-14",
-        "LUK 23:50-52",
-        "EXO 12:1-3",
-        "LUK 24:19",
-        "JAS 2:17"
+        "LUK 3:18",
+        "ACT 13:32",
+        "ISA 40:9",
+        "PRO 25:25",
+        "ISA 52:7"
+      ]
+    },
+    {
+      "id": "EXG-02",
+      "category": "exegesis",
+      "cacheMode": "miss",
+      "baseline": {
+        "total_latency_ms": 22,
+        "retrieval_latency_ms": 22,
+        "llm_latency_ms": 0,
+        "p50_latency": 22,
+        "p95_latency": 22,
+        "precision_at_5": 0.2,
+        "citation_validity_rate": 1,
+        "hit_at_1": 1,
+        "hit_at_5": 1,
+        "mrr": 1
+      },
+      "optimized": {
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
+        "llm_latency_ms": 0,
+        "p50_latency": 0,
+        "p95_latency": 0,
+        "precision_at_5": 0.2,
+        "citation_validity_rate": 1,
+        "hit_at_1": 1,
+        "hit_at_5": 1,
+        "mrr": 1
+      },
+      "delta": {
+        "total_latency_ms": -22,
+        "retrieval_latency_ms": -22,
+        "llm_latency_ms": 0,
+        "p50_latency": -22,
+        "p95_latency": -22,
+        "precision_at_5": 0,
+        "citation_validity_rate": 0,
+        "hit_at_1": 0,
+        "hit_at_5": 0,
+        "mrr": 0
+      },
+      "baseline_top_refs": [
+        "ROM 8:28",
+        "GAL 3:17",
+        "1CO 12:6",
+        "1CO 1:12",
+        "PSA 73:28"
+      ],
+      "optimized_top_refs": [
+        "ROM 8:28",
+        "GAL 3:17",
+        "1CO 12:6",
+        "1CO 1:12",
+        "PSA 73:28"
+      ]
+    },
+    {
+      "id": "EXG-03",
+      "category": "exegesis",
+      "cacheMode": "miss",
+      "baseline": {
+        "total_latency_ms": 9,
+        "retrieval_latency_ms": 9,
+        "llm_latency_ms": 0,
+        "p50_latency": 9,
+        "p95_latency": 9,
+        "precision_at_5": 0.2,
+        "citation_validity_rate": 1,
+        "hit_at_1": 0,
+        "hit_at_5": 1,
+        "mrr": 0.5
+      },
+      "optimized": {
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
+        "llm_latency_ms": 0,
+        "p50_latency": 0,
+        "p95_latency": 0,
+        "precision_at_5": 0.2,
+        "citation_validity_rate": 1,
+        "hit_at_1": 0,
+        "hit_at_5": 1,
+        "mrr": 0.5
+      },
+      "delta": {
+        "total_latency_ms": -9,
+        "retrieval_latency_ms": -9,
+        "llm_latency_ms": 0,
+        "p50_latency": -9,
+        "p95_latency": -9,
+        "precision_at_5": 0,
+        "citation_validity_rate": 0,
+        "hit_at_1": 0,
+        "hit_at_5": 0,
+        "mrr": 0
+      },
+      "baseline_top_refs": [
+        "GEN 44:12",
+        "GEN 1:1",
+        "REV 22:13",
+        "EXO 12:2",
+        "GEN 8:13"
+      ],
+      "optimized_top_refs": [
+        "GEN 44:12",
+        "GEN 1:1",
+        "REV 22:13",
+        "EXO 12:2",
+        "GEN 8:13"
       ]
     },
     {
@@ -2711,11 +2695,11 @@
         "mrr": 0
       },
       "optimized": {
-        "total_latency_ms": 16,
-        "retrieval_latency_ms": 8,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 16,
-        "p95_latency": 16,
+        "p50_latency": 0,
+        "p95_latency": 0,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -2723,11 +2707,11 @@
         "mrr": 0
       },
       "delta": {
-        "total_latency_ms": 8,
-        "retrieval_latency_ms": 0,
+        "total_latency_ms": -8,
+        "retrieval_latency_ms": -8,
         "llm_latency_ms": 0,
-        "p50_latency": 8,
-        "p95_latency": 8,
+        "p50_latency": -8,
+        "p95_latency": -8,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -2735,18 +2719,18 @@
         "mrr": 0
       },
       "baseline_top_refs": [
-        "1CO 7:23-25",
-        "1CO 1:11-13",
-        "1CO 7:19-21",
-        "JOB 37:22",
-        "PSA 125:2"
+        "1CO 1:12",
+        "JHN 1:41",
+        "MRK 3:30",
+        "1CO 1:13",
+        "1TI 1:1"
       ],
       "optimized_top_refs": [
-        "1CO 7:23-25",
-        "1CO 1:11-13",
-        "1CO 7:19-21",
-        "JOB 37:22",
-        "PSA 125:2"
+        "1CO 1:12",
+        "JHN 1:41",
+        "MRK 3:30",
+        "1CO 1:13",
+        "1TI 1:1"
       ]
     },
     {
@@ -2754,11 +2738,11 @@
       "category": "exegesis",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 9,
-        "retrieval_latency_ms": 9,
+        "total_latency_ms": 8,
+        "retrieval_latency_ms": 8,
         "llm_latency_ms": 0,
-        "p50_latency": 9,
-        "p95_latency": 9,
+        "p50_latency": 8,
+        "p95_latency": 8,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -2766,11 +2750,11 @@
         "mrr": 0
       },
       "optimized": {
-        "total_latency_ms": 18,
-        "retrieval_latency_ms": 9,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 18,
-        "p95_latency": 18,
+        "p50_latency": 0,
+        "p95_latency": 0,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -2778,11 +2762,11 @@
         "mrr": 0
       },
       "delta": {
-        "total_latency_ms": 9,
-        "retrieval_latency_ms": 0,
+        "total_latency_ms": -8,
+        "retrieval_latency_ms": -8,
         "llm_latency_ms": 0,
-        "p50_latency": 9,
-        "p95_latency": 9,
+        "p50_latency": -8,
+        "p95_latency": -8,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -2790,18 +2774,18 @@
         "mrr": 0
       },
       "baseline_top_refs": [
-        "JOB 15:2-4",
-        "LUK 3:17-19",
-        "ECC 3:1-2",
-        "PSA 57:2",
-        "REV 17:13"
+        "LUK 3:18",
+        "ACT 13:32",
+        "1JN 2:15",
+        "ISA 40:9",
+        "1JN 4:9"
       ],
       "optimized_top_refs": [
-        "JOB 15:2-4",
-        "LUK 3:17-19",
-        "ECC 3:1-2",
-        "PSA 57:2",
-        "REV 17:13"
+        "LUK 3:18",
+        "ACT 13:32",
+        "1JN 2:15",
+        "ISA 40:9",
+        "1JN 4:9"
       ]
     },
     {
@@ -2809,35 +2793,35 @@
       "category": "exegesis",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 10,
-        "retrieval_latency_ms": 10,
+        "total_latency_ms": 14,
+        "retrieval_latency_ms": 14,
         "llm_latency_ms": 0,
-        "p50_latency": 10,
-        "p95_latency": 10,
-        "precision_at_5": 0,
+        "p50_latency": 14,
+        "p95_latency": 14,
+        "precision_at_5": 0.2,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
-        "hit_at_5": 0,
-        "mrr": 0
+        "hit_at_5": 1,
+        "mrr": 0.5
       },
       "optimized": {
-        "total_latency_ms": 31,
-        "retrieval_latency_ms": 20,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 31,
-        "p95_latency": 31,
-        "precision_at_5": 0,
+        "p50_latency": 0,
+        "p95_latency": 0,
+        "precision_at_5": 0.2,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
-        "hit_at_5": 0,
-        "mrr": 0
+        "hit_at_5": 1,
+        "mrr": 0.5
       },
       "delta": {
-        "total_latency_ms": 21,
-        "retrieval_latency_ms": 10,
+        "total_latency_ms": -14,
+        "retrieval_latency_ms": -14,
         "llm_latency_ms": 0,
-        "p50_latency": 21,
-        "p95_latency": 21,
+        "p50_latency": -14,
+        "p95_latency": -14,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -2845,18 +2829,18 @@
         "mrr": 0
       },
       "baseline_top_refs": [
-        "1CO 1:12-14",
-        "JER 49:10-12",
-        "1CO 1:11",
-        "GAL 3:1",
-        "JHN 1:41"
+        "1CO 1:13",
+        "GAL 2:20",
+        "JHN 11:39",
+        "JHN 19:41",
+        "HEB 7:24"
       ],
       "optimized_top_refs": [
-        "1CO 1:12-14",
-        "JER 49:10-12",
-        "1CO 1:11",
-        "GAL 3:1",
-        "JHN 1:41"
+        "1CO 1:13",
+        "GAL 2:20",
+        "JHN 11:39",
+        "JHN 19:41",
+        "HEB 7:24"
       ]
     },
     {
@@ -2864,35 +2848,35 @@
       "category": "exegesis",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 90,
-        "retrieval_latency_ms": 90,
+        "total_latency_ms": 9,
+        "retrieval_latency_ms": 9,
         "llm_latency_ms": 0,
-        "p50_latency": 90,
-        "p95_latency": 90,
+        "p50_latency": 9,
+        "p95_latency": 9,
         "precision_at_5": 0.2,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
         "hit_at_5": 1,
-        "mrr": 0.5
+        "mrr": 0.33
       },
       "optimized": {
-        "total_latency_ms": 11,
-        "retrieval_latency_ms": 5,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 11,
-        "p95_latency": 11,
+        "p50_latency": 0,
+        "p95_latency": 0,
         "precision_at_5": 0.2,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
         "hit_at_5": 1,
-        "mrr": 0.5
+        "mrr": 0.33
       },
       "delta": {
-        "total_latency_ms": -79,
-        "retrieval_latency_ms": -85,
+        "total_latency_ms": -9,
+        "retrieval_latency_ms": -9,
         "llm_latency_ms": 0,
-        "p50_latency": -79,
-        "p95_latency": -79,
+        "p50_latency": -9,
+        "p95_latency": -9,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -2900,18 +2884,18 @@
         "mrr": 0
       },
       "baseline_top_refs": [
-        "PRO 8:32-34",
-        "PRO 3:4-6",
-        "ACT 4:18-20",
-        "DAN 3:28",
-        "PSA 50:17"
+        "PRO 8:10",
+        "PRO 4:1",
+        "PRO 3:5",
+        "ACT 4:19",
+        "DAN 3:28"
       ],
       "optimized_top_refs": [
-        "PRO 8:32-34",
-        "PRO 3:4-6",
-        "ACT 4:18-20",
-        "DAN 3:28",
-        "PSA 50:17"
+        "PRO 8:10",
+        "PRO 4:1",
+        "PRO 3:5",
+        "ACT 4:19",
+        "DAN 3:28"
       ]
     },
     {
@@ -2919,11 +2903,11 @@
       "category": "exegesis",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 12,
-        "retrieval_latency_ms": 12,
+        "total_latency_ms": 6,
+        "retrieval_latency_ms": 6,
         "llm_latency_ms": 0,
-        "p50_latency": 12,
-        "p95_latency": 12,
+        "p50_latency": 6,
+        "p95_latency": 6,
         "precision_at_5": 0.2,
         "citation_validity_rate": 1,
         "hit_at_1": 1,
@@ -2931,11 +2915,11 @@
         "mrr": 1
       },
       "optimized": {
-        "total_latency_ms": 37,
-        "retrieval_latency_ms": 20,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 37,
-        "p95_latency": 37,
+        "p50_latency": 0,
+        "p95_latency": 0,
         "precision_at_5": 0.2,
         "citation_validity_rate": 1,
         "hit_at_1": 1,
@@ -2943,11 +2927,11 @@
         "mrr": 1
       },
       "delta": {
-        "total_latency_ms": 25,
-        "retrieval_latency_ms": 8,
+        "total_latency_ms": -6,
+        "retrieval_latency_ms": -6,
         "llm_latency_ms": 0,
-        "p50_latency": 25,
-        "p95_latency": 25,
+        "p50_latency": -6,
+        "p95_latency": -6,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -2956,17 +2940,17 @@
       },
       "baseline_top_refs": [
         "ISA 53:1-12",
+        "MAT 13:14",
         "2PE 1:20",
-        "DEU 18:10",
-        "HEB 4:5",
-        "HEB 10:8"
+        "NUM 24:3",
+        "NUM 24:15"
       ],
       "optimized_top_refs": [
         "ISA 53:1-12",
+        "MAT 13:14",
         "2PE 1:20",
-        "DEU 18:10",
-        "HEB 4:5",
-        "HEB 10:8"
+        "NUM 24:3",
+        "NUM 24:15"
       ]
     },
     {
@@ -2974,11 +2958,11 @@
       "category": "theology",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 17,
-        "retrieval_latency_ms": 17,
+        "total_latency_ms": 26,
+        "retrieval_latency_ms": 26,
         "llm_latency_ms": 0,
-        "p50_latency": 17,
-        "p95_latency": 17,
+        "p50_latency": 26,
+        "p95_latency": 26,
         "precision_at_5": 0.6,
         "citation_validity_rate": 1,
         "hit_at_1": 1,
@@ -2986,11 +2970,11 @@
         "mrr": 1
       },
       "optimized": {
-        "total_latency_ms": 18,
-        "retrieval_latency_ms": 9,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 18,
-        "p95_latency": 18,
+        "p50_latency": 0,
+        "p95_latency": 0,
         "precision_at_5": 0.6,
         "citation_validity_rate": 1,
         "hit_at_1": 1,
@@ -2998,11 +2982,11 @@
         "mrr": 1
       },
       "delta": {
-        "total_latency_ms": 1,
-        "retrieval_latency_ms": -8,
+        "total_latency_ms": -26,
+        "retrieval_latency_ms": -26,
         "llm_latency_ms": 0,
-        "p50_latency": 1,
-        "p95_latency": 1,
+        "p50_latency": -26,
+        "p95_latency": -26,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -3029,11 +3013,11 @@
       "category": "theology",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 10,
-        "retrieval_latency_ms": 10,
+        "total_latency_ms": 14,
+        "retrieval_latency_ms": 14,
         "llm_latency_ms": 0,
-        "p50_latency": 10,
-        "p95_latency": 10,
+        "p50_latency": 14,
+        "p95_latency": 14,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -3041,8 +3025,51 @@
         "mrr": 0
       },
       "optimized": {
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
+        "llm_latency_ms": 0,
+        "p50_latency": 0,
+        "p95_latency": 0,
+        "precision_at_5": 0,
+        "citation_validity_rate": 1,
+        "hit_at_1": 0,
+        "hit_at_5": 0,
+        "mrr": 0
+      },
+      "delta": {
+        "total_latency_ms": -14,
+        "retrieval_latency_ms": -14,
+        "llm_latency_ms": 0,
+        "p50_latency": -14,
+        "p95_latency": -14,
+        "precision_at_5": 0,
+        "citation_validity_rate": 0,
+        "hit_at_1": 0,
+        "hit_at_5": 0,
+        "mrr": 0
+      },
+      "baseline_top_refs": [
+        "COL 2:9",
+        "JHN 1:41",
+        "LUK 8:39",
+        "ACT 7:13",
+        "JHN 4:25"
+      ],
+      "optimized_top_refs": [
+        "COL 2:9",
+        "JHN 1:41",
+        "LUK 8:39",
+        "ACT 7:13",
+        "JHN 4:25"
+      ]
+    },
+    {
+      "id": "THL-03",
+      "category": "theology",
+      "cacheMode": "miss",
+      "baseline": {
         "total_latency_ms": 35,
-        "retrieval_latency_ms": 12,
+        "retrieval_latency_ms": 35,
         "llm_latency_ms": 0,
         "p50_latency": 35,
         "p95_latency": 35,
@@ -3052,67 +3079,24 @@
         "hit_at_5": 0,
         "mrr": 0
       },
-      "delta": {
-        "total_latency_ms": 25,
-        "retrieval_latency_ms": 2,
-        "llm_latency_ms": 0,
-        "p50_latency": 25,
-        "p95_latency": 25,
-        "precision_at_5": 0,
-        "citation_validity_rate": 0,
-        "hit_at_1": 0,
-        "hit_at_5": 0,
-        "mrr": 0
-      },
-      "baseline_top_refs": [
-        "COL 2:8-10",
-        "ACT 7:12-14",
-        "PSA 106:1-3",
-        "JHN 1:41",
-        "EZK 43:10"
-      ],
-      "optimized_top_refs": [
-        "COL 2:8-10",
-        "ACT 7:12-14",
-        "PSA 106:1-3",
-        "JHN 1:41",
-        "EZK 43:10"
-      ]
-    },
-    {
-      "id": "THL-03",
-      "category": "theology",
-      "cacheMode": "miss",
-      "baseline": {
-        "total_latency_ms": 5,
-        "retrieval_latency_ms": 5,
-        "llm_latency_ms": 0,
-        "p50_latency": 5,
-        "p95_latency": 5,
-        "precision_at_5": 0,
-        "citation_validity_rate": 1,
-        "hit_at_1": 0,
-        "hit_at_5": 0,
-        "mrr": 0
-      },
       "optimized": {
-        "total_latency_ms": 5,
-        "retrieval_latency_ms": 3,
-        "llm_latency_ms": 0,
-        "p50_latency": 5,
-        "p95_latency": 5,
-        "precision_at_5": 0,
-        "citation_validity_rate": 1,
-        "hit_at_1": 0,
-        "hit_at_5": 0,
-        "mrr": 0
-      },
-      "delta": {
         "total_latency_ms": 0,
-        "retrieval_latency_ms": -2,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
         "p50_latency": 0,
         "p95_latency": 0,
+        "precision_at_5": 0,
+        "citation_validity_rate": 1,
+        "hit_at_1": 0,
+        "hit_at_5": 0,
+        "mrr": 0
+      },
+      "delta": {
+        "total_latency_ms": -35,
+        "retrieval_latency_ms": -35,
+        "llm_latency_ms": 0,
+        "p50_latency": -35,
+        "p95_latency": -35,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -3131,11 +3115,11 @@
       "category": "theology",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 7,
-        "retrieval_latency_ms": 7,
+        "total_latency_ms": 14,
+        "retrieval_latency_ms": 14,
         "llm_latency_ms": 0,
-        "p50_latency": 7,
-        "p95_latency": 7,
+        "p50_latency": 14,
+        "p95_latency": 14,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -3143,66 +3127,11 @@
         "mrr": 0
       },
       "optimized": {
-        "total_latency_ms": 19,
-        "retrieval_latency_ms": 10,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 19,
-        "p95_latency": 19,
-        "precision_at_5": 0,
-        "citation_validity_rate": 1,
-        "hit_at_1": 0,
-        "hit_at_5": 0,
-        "mrr": 0
-      },
-      "delta": {
-        "total_latency_ms": 12,
-        "retrieval_latency_ms": 3,
-        "llm_latency_ms": 0,
-        "p50_latency": 12,
-        "p95_latency": 12,
-        "precision_at_5": 0,
-        "citation_validity_rate": 0,
-        "hit_at_1": 0,
-        "hit_at_5": 0,
-        "mrr": 0
-      },
-      "baseline_top_refs": [
-        "COL 1:16-18",
-        "JOB 34:19-21",
-        "1SA 16:8-10",
-        "DAN 5:18",
-        "DAN 2:37"
-      ],
-      "optimized_top_refs": [
-        "COL 1:16-18",
-        "JOB 34:19-21",
-        "1SA 16:8-10",
-        "DAN 5:18",
-        "DAN 2:37"
-      ]
-    },
-    {
-      "id": "THL-05",
-      "category": "theology",
-      "cacheMode": "miss",
-      "baseline": {
-        "total_latency_ms": 30,
-        "retrieval_latency_ms": 30,
-        "llm_latency_ms": 0,
-        "p50_latency": 30,
-        "p95_latency": 30,
-        "precision_at_5": 0,
-        "citation_validity_rate": 1,
-        "hit_at_1": 0,
-        "hit_at_5": 0,
-        "mrr": 0
-      },
-      "optimized": {
-        "total_latency_ms": 16,
-        "retrieval_latency_ms": 8,
-        "llm_latency_ms": 0,
-        "p50_latency": 16,
-        "p95_latency": 16,
+        "p50_latency": 0,
+        "p95_latency": 0,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -3211,7 +3140,7 @@
       },
       "delta": {
         "total_latency_ms": -14,
-        "retrieval_latency_ms": -22,
+        "retrieval_latency_ms": -14,
         "llm_latency_ms": 0,
         "p50_latency": -14,
         "p95_latency": -14,
@@ -3222,18 +3151,73 @@
         "mrr": 0
       },
       "baseline_top_refs": [
-        "RUT 4:16-18",
-        "LUK 1:66-68",
-        "EZK 43:9-11",
-        "GAL 4:6",
-        "ACT 4:25"
+        "LUK 17:35",
+        "DAN 2:43",
+        "COL 1:17",
+        "DEU 25:5",
+        "MAT 5:34"
       ],
       "optimized_top_refs": [
-        "RUT 4:16-18",
-        "LUK 1:66-68",
-        "EZK 43:9-11",
+        "LUK 17:35",
+        "DAN 2:43",
+        "COL 1:17",
+        "DEU 25:5",
+        "MAT 5:34"
+      ]
+    },
+    {
+      "id": "THL-05",
+      "category": "theology",
+      "cacheMode": "miss",
+      "baseline": {
+        "total_latency_ms": 7,
+        "retrieval_latency_ms": 7,
+        "llm_latency_ms": 0,
+        "p50_latency": 7,
+        "p95_latency": 7,
+        "precision_at_5": 0.2,
+        "citation_validity_rate": 1,
+        "hit_at_1": 0,
+        "hit_at_5": 1,
+        "mrr": 0.33
+      },
+      "optimized": {
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
+        "llm_latency_ms": 0,
+        "p50_latency": 0,
+        "p95_latency": 0,
+        "precision_at_5": 0.2,
+        "citation_validity_rate": 1,
+        "hit_at_1": 0,
+        "hit_at_5": 1,
+        "mrr": 0.33
+      },
+      "delta": {
+        "total_latency_ms": -7,
+        "retrieval_latency_ms": -7,
+        "llm_latency_ms": 0,
+        "p50_latency": -7,
+        "p95_latency": -7,
+        "precision_at_5": 0,
+        "citation_validity_rate": 0,
+        "hit_at_1": 0,
+        "hit_at_5": 0,
+        "mrr": 0
+      },
+      "baseline_top_refs": [
+        "LUK 1:67",
         "GAL 4:6",
-        "ACT 4:25"
+        "MAT 28:19",
+        "ACT 4:25",
+        "JHN 14:26"
+      ],
+      "optimized_top_refs": [
+        "LUK 1:67",
+        "GAL 4:6",
+        "MAT 28:19",
+        "ACT 4:25",
+        "JHN 14:26"
       ]
     },
     {
@@ -3241,11 +3225,11 @@
       "category": "theology",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 59,
-        "retrieval_latency_ms": 59,
+        "total_latency_ms": 8,
+        "retrieval_latency_ms": 8,
         "llm_latency_ms": 0,
-        "p50_latency": 59,
-        "p95_latency": 59,
+        "p50_latency": 8,
+        "p95_latency": 8,
         "precision_at_5": 0.2,
         "citation_validity_rate": 1,
         "hit_at_1": 1,
@@ -3253,11 +3237,11 @@
         "mrr": 1
       },
       "optimized": {
-        "total_latency_ms": 18,
-        "retrieval_latency_ms": 7,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 18,
-        "p95_latency": 18,
+        "p50_latency": 0,
+        "p95_latency": 0,
         "precision_at_5": 0.2,
         "citation_validity_rate": 1,
         "hit_at_1": 1,
@@ -3265,11 +3249,11 @@
         "mrr": 1
       },
       "delta": {
-        "total_latency_ms": -41,
-        "retrieval_latency_ms": -52,
+        "total_latency_ms": -8,
+        "retrieval_latency_ms": -8,
         "llm_latency_ms": 0,
-        "p50_latency": -41,
-        "p95_latency": -41,
+        "p50_latency": -8,
+        "p95_latency": -8,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -3277,18 +3261,18 @@
         "mrr": 0
       },
       "baseline_top_refs": [
-        "JER 31:30-34",
-        "MAT 22:15",
-        "MRK 12:13",
-        "EST 4:12",
-        "HEB 6:15"
+        "JER 31:31-34",
+        "HEB 12:24",
+        "2PE 3:13",
+        "HEB 6:15",
+        "JER 31:30"
       ],
       "optimized_top_refs": [
-        "JER 31:30-34",
-        "MAT 22:15",
-        "MRK 12:13",
-        "EST 4:12",
-        "HEB 6:15"
+        "JER 31:31-34",
+        "HEB 12:24",
+        "2PE 3:13",
+        "HEB 6:15",
+        "JER 31:30"
       ]
     },
     {
@@ -3296,11 +3280,11 @@
       "category": "ethics",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 6,
-        "retrieval_latency_ms": 6,
+        "total_latency_ms": 3,
+        "retrieval_latency_ms": 3,
         "llm_latency_ms": 0,
-        "p50_latency": 6,
-        "p95_latency": 6,
+        "p50_latency": 3,
+        "p95_latency": 3,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -3308,11 +3292,11 @@
         "mrr": 0
       },
       "optimized": {
-        "total_latency_ms": 10,
-        "retrieval_latency_ms": 5,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 10,
-        "p95_latency": 10,
+        "p50_latency": 0,
+        "p95_latency": 0,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -3320,11 +3304,11 @@
         "mrr": 0
       },
       "delta": {
-        "total_latency_ms": 4,
-        "retrieval_latency_ms": -1,
+        "total_latency_ms": -3,
+        "retrieval_latency_ms": -3,
         "llm_latency_ms": 0,
-        "p50_latency": 4,
-        "p95_latency": 4,
+        "p50_latency": -3,
+        "p95_latency": -3,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -3332,18 +3316,18 @@
         "mrr": 0
       },
       "baseline_top_refs": [
-        "PSA 136:23-25",
-        "GEN 49:22-24",
-        "LUK 3:20-22",
-        "NUM 35:22",
-        "LEV 26:24"
+        "PSA 136:24",
+        "LUK 3:21",
+        "LEV 26:41",
+        "LUK 9:18",
+        "LUK 11:1"
       ],
       "optimized_top_refs": [
-        "PSA 136:23-25",
-        "GEN 49:22-24",
-        "LUK 3:20-22",
-        "NUM 35:22",
-        "LEV 26:24"
+        "PSA 136:24",
+        "LUK 3:21",
+        "LEV 26:41",
+        "LUK 9:18",
+        "LUK 11:1"
       ]
     },
     {
@@ -3351,35 +3335,35 @@
       "category": "ethics",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 6,
-        "retrieval_latency_ms": 6,
+        "total_latency_ms": 1,
+        "retrieval_latency_ms": 1,
         "llm_latency_ms": 0,
-        "p50_latency": 6,
-        "p95_latency": 6,
-        "precision_at_5": 0.5,
+        "p50_latency": 1,
+        "p95_latency": 1,
+        "precision_at_5": 0.4,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
         "hit_at_5": 1,
-        "mrr": 0.33
+        "mrr": 0.5
       },
       "optimized": {
-        "total_latency_ms": 20,
-        "retrieval_latency_ms": 16,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 20,
-        "p95_latency": 20,
-        "precision_at_5": 0.5,
+        "p50_latency": 0,
+        "p95_latency": 0,
+        "precision_at_5": 0.4,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
         "hit_at_5": 1,
-        "mrr": 0.33
+        "mrr": 0.5
       },
       "delta": {
-        "total_latency_ms": 14,
-        "retrieval_latency_ms": 10,
+        "total_latency_ms": -1,
+        "retrieval_latency_ms": -1,
         "llm_latency_ms": 0,
-        "p50_latency": 14,
-        "p95_latency": 14,
+        "p50_latency": -1,
+        "p95_latency": -1,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -3387,16 +3371,18 @@
         "mrr": 0
       },
       "baseline_top_refs": [
-        "JOB 33:15-17",
-        "PSA 34:12-14",
-        "JAS 3:7-9",
-        "JAS 3:11"
+        "PSA 34:13",
+        "JAS 3:8-9",
+        "JAS 3:11",
+        "1PE 3:10",
+        "PSA 34:12"
       ],
       "optimized_top_refs": [
-        "JOB 33:15-17",
-        "PSA 34:12-14",
-        "JAS 3:7-9",
-        "JAS 3:11"
+        "PSA 34:13",
+        "JAS 3:8-9",
+        "JAS 3:11",
+        "1PE 3:10",
+        "PSA 34:12"
       ]
     },
     {
@@ -3404,11 +3390,11 @@
       "category": "ethics",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 29,
-        "retrieval_latency_ms": 29,
+        "total_latency_ms": 6,
+        "retrieval_latency_ms": 6,
         "llm_latency_ms": 0,
-        "p50_latency": 29,
-        "p95_latency": 29,
+        "p50_latency": 6,
+        "p95_latency": 6,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -3416,11 +3402,11 @@
         "mrr": 0
       },
       "optimized": {
-        "total_latency_ms": 20,
-        "retrieval_latency_ms": 11,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 20,
-        "p95_latency": 20,
+        "p50_latency": 0,
+        "p95_latency": 0,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -3428,11 +3414,11 @@
         "mrr": 0
       },
       "delta": {
-        "total_latency_ms": -9,
-        "retrieval_latency_ms": -18,
+        "total_latency_ms": -6,
+        "retrieval_latency_ms": -6,
         "llm_latency_ms": 0,
-        "p50_latency": -9,
-        "p95_latency": -9,
+        "p50_latency": -6,
+        "p95_latency": -6,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -3440,16 +3426,16 @@
         "mrr": 0
       },
       "baseline_top_refs": [
-        "ISA 7:13-15",
-        "PSA 106:2-4",
-        "ACT 3:8-10",
+        "ISA 7:14",
+        "LEV 18:4",
+        "PSA 106:3",
         "ISA 1:21",
         "MIC 3:1"
       ],
       "optimized_top_refs": [
-        "ISA 7:13-15",
-        "PSA 106:2-4",
-        "ACT 3:8-10",
+        "ISA 7:14",
+        "LEV 18:4",
+        "PSA 106:3",
         "ISA 1:21",
         "MIC 3:1"
       ]
@@ -3459,11 +3445,11 @@
       "category": "ethics",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 4,
-        "retrieval_latency_ms": 4,
+        "total_latency_ms": 25,
+        "retrieval_latency_ms": 25,
         "llm_latency_ms": 0,
-        "p50_latency": 4,
-        "p95_latency": 4,
+        "p50_latency": 25,
+        "p95_latency": 25,
         "precision_at_5": 1,
         "citation_validity_rate": 1,
         "hit_at_1": 1,
@@ -3471,11 +3457,11 @@
         "mrr": 1
       },
       "optimized": {
-        "total_latency_ms": 7,
-        "retrieval_latency_ms": 4,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 7,
-        "p95_latency": 7,
+        "p50_latency": 0,
+        "p95_latency": 0,
         "precision_at_5": 1,
         "citation_validity_rate": 1,
         "hit_at_1": 1,
@@ -3483,11 +3469,11 @@
         "mrr": 1
       },
       "delta": {
-        "total_latency_ms": 3,
-        "retrieval_latency_ms": 0,
+        "total_latency_ms": -25,
+        "retrieval_latency_ms": -25,
         "llm_latency_ms": 0,
-        "p50_latency": 3,
-        "p95_latency": 3,
+        "p50_latency": -25,
+        "p95_latency": -25,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -3506,11 +3492,11 @@
       "category": "ethics",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 25,
-        "retrieval_latency_ms": 25,
+        "total_latency_ms": 5,
+        "retrieval_latency_ms": 5,
         "llm_latency_ms": 0,
-        "p50_latency": 25,
-        "p95_latency": 25,
+        "p50_latency": 5,
+        "p95_latency": 5,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -3518,11 +3504,11 @@
         "mrr": 0
       },
       "optimized": {
-        "total_latency_ms": 29,
-        "retrieval_latency_ms": 19,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 29,
-        "p95_latency": 29,
+        "p50_latency": 0,
+        "p95_latency": 0,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -3530,11 +3516,11 @@
         "mrr": 0
       },
       "delta": {
-        "total_latency_ms": 4,
-        "retrieval_latency_ms": -6,
+        "total_latency_ms": -5,
+        "retrieval_latency_ms": -5,
         "llm_latency_ms": 0,
-        "p50_latency": 4,
-        "p95_latency": 4,
+        "p50_latency": -5,
+        "p95_latency": -5,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -3542,18 +3528,18 @@
         "mrr": 0
       },
       "baseline_top_refs": [
-        "EXO 20:16",
-        "PRO 6:16-19",
-        "EPH 4:25",
-        "PRO 12:22",
-        "EPH 3:5-7"
+        "NUM 16:10",
+        "EPH 3:6",
+        "JHN 18:7",
+        "1CO 3:9",
+        "PHM 1:23"
       ],
       "optimized_top_refs": [
-        "EXO 20:16",
-        "PRO 6:16-19",
-        "EPH 4:25",
-        "PRO 12:22",
-        "EPH 3:5-7"
+        "NUM 16:10",
+        "EPH 3:6",
+        "JHN 18:7",
+        "1CO 3:9",
+        "PHM 1:23"
       ]
     },
     {
@@ -3561,35 +3547,35 @@
       "category": "original_language",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 166,
-        "retrieval_latency_ms": 166,
+        "total_latency_ms": 23,
+        "retrieval_latency_ms": 23,
         "llm_latency_ms": 0,
-        "p50_latency": 166,
-        "p95_latency": 166,
-        "precision_at_5": 0.25,
+        "p50_latency": 23,
+        "p95_latency": 23,
+        "precision_at_5": 1,
         "citation_validity_rate": 1,
         "hit_at_1": 1,
         "hit_at_5": 1,
         "mrr": 1
       },
       "optimized": {
-        "total_latency_ms": 9,
-        "retrieval_latency_ms": 4,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 9,
-        "p95_latency": 9,
-        "precision_at_5": 0.25,
+        "p50_latency": 0,
+        "p95_latency": 0,
+        "precision_at_5": 1,
         "citation_validity_rate": 1,
         "hit_at_1": 1,
         "hit_at_5": 1,
         "mrr": 1
       },
       "delta": {
-        "total_latency_ms": -157,
-        "retrieval_latency_ms": -162,
+        "total_latency_ms": -23,
+        "retrieval_latency_ms": -23,
         "llm_latency_ms": 0,
-        "p50_latency": -157,
-        "p95_latency": -157,
+        "p50_latency": -23,
+        "p95_latency": -23,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -3597,16 +3583,10 @@
         "mrr": 0
       },
       "baseline_top_refs": [
-        "PSA 136:1",
-        "1CH 16:34",
-        "PSA 118:1",
-        "1CH 16:41"
+        "PSA 136:1"
       ],
       "optimized_top_refs": [
-        "PSA 136:1",
-        "1CH 16:34",
-        "PSA 118:1",
-        "1CH 16:41"
+        "PSA 136:1"
       ]
     },
     {
@@ -3614,11 +3594,11 @@
       "category": "original_language",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 3,
-        "retrieval_latency_ms": 3,
+        "total_latency_ms": 63,
+        "retrieval_latency_ms": 63,
         "llm_latency_ms": 0,
-        "p50_latency": 3,
-        "p95_latency": 3,
+        "p50_latency": 63,
+        "p95_latency": 63,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -3626,11 +3606,11 @@
         "mrr": 0
       },
       "optimized": {
-        "total_latency_ms": 23,
-        "retrieval_latency_ms": 3,
+        "total_latency_ms": 1,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 23,
-        "p95_latency": 23,
+        "p50_latency": 1,
+        "p95_latency": 1,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -3638,11 +3618,11 @@
         "mrr": 0
       },
       "delta": {
-        "total_latency_ms": 20,
-        "retrieval_latency_ms": 0,
+        "total_latency_ms": -62,
+        "retrieval_latency_ms": -63,
         "llm_latency_ms": 0,
-        "p50_latency": 20,
-        "p95_latency": 20,
+        "p50_latency": -62,
+        "p95_latency": -62,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -3661,6 +3641,61 @@
       "category": "original_language",
       "cacheMode": "miss",
       "baseline": {
+        "total_latency_ms": 25,
+        "retrieval_latency_ms": 25,
+        "llm_latency_ms": 0,
+        "p50_latency": 25,
+        "p95_latency": 25,
+        "precision_at_5": 0,
+        "citation_validity_rate": 1,
+        "hit_at_1": 0,
+        "hit_at_5": 0,
+        "mrr": 0
+      },
+      "optimized": {
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
+        "llm_latency_ms": 0,
+        "p50_latency": 0,
+        "p95_latency": 0,
+        "precision_at_5": 0,
+        "citation_validity_rate": 1,
+        "hit_at_1": 0,
+        "hit_at_5": 0,
+        "mrr": 0
+      },
+      "delta": {
+        "total_latency_ms": -25,
+        "retrieval_latency_ms": -25,
+        "llm_latency_ms": 0,
+        "p50_latency": -25,
+        "p95_latency": -25,
+        "precision_at_5": 0,
+        "citation_validity_rate": 0,
+        "hit_at_1": 0,
+        "hit_at_5": 0,
+        "mrr": 0
+      },
+      "baseline_top_refs": [
+        "EXO 10:13",
+        "JOB 33:4",
+        "JOB 32:8",
+        "JOB 34:14",
+        "PSA 148:8"
+      ],
+      "optimized_top_refs": [
+        "EXO 10:13",
+        "JOB 33:4",
+        "JOB 32:8",
+        "JOB 34:14",
+        "PSA 148:8"
+      ]
+    },
+    {
+      "id": "LNG-04",
+      "category": "original_language",
+      "cacheMode": "miss",
+      "baseline": {
         "total_latency_ms": 8,
         "retrieval_latency_ms": 8,
         "llm_latency_ms": 0,
@@ -3673,11 +3708,11 @@
         "mrr": 0
       },
       "optimized": {
-        "total_latency_ms": 14,
-        "retrieval_latency_ms": 6,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 14,
-        "p95_latency": 14,
+        "p50_latency": 0,
+        "p95_latency": 0,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -3685,11 +3720,11 @@
         "mrr": 0
       },
       "delta": {
-        "total_latency_ms": 6,
-        "retrieval_latency_ms": -2,
+        "total_latency_ms": -8,
+        "retrieval_latency_ms": -8,
         "llm_latency_ms": 0,
-        "p50_latency": 6,
-        "p95_latency": 6,
+        "p50_latency": -8,
+        "p95_latency": -8,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -3697,73 +3732,10 @@
         "mrr": 0
       },
       "baseline_top_refs": [
-        "JOB 33:3-5",
-        "GEN 41:5-7",
-        "JOB 32:7-9",
-        "GEN 41:23",
-        "JOB 34:14"
+        "PHP 2:1"
       ],
       "optimized_top_refs": [
-        "JOB 33:3-5",
-        "GEN 41:5-7",
-        "JOB 32:7-9",
-        "GEN 41:23",
-        "JOB 34:14"
-      ]
-    },
-    {
-      "id": "LNG-04",
-      "category": "original_language",
-      "cacheMode": "miss",
-      "baseline": {
-        "total_latency_ms": 68,
-        "retrieval_latency_ms": 68,
-        "llm_latency_ms": 0,
-        "p50_latency": 68,
-        "p95_latency": 68,
-        "precision_at_5": 0,
-        "citation_validity_rate": 1,
-        "hit_at_1": 0,
-        "hit_at_5": 0,
-        "mrr": 0
-      },
-      "optimized": {
-        "total_latency_ms": 4,
-        "retrieval_latency_ms": 2,
-        "llm_latency_ms": 0,
-        "p50_latency": 4,
-        "p95_latency": 4,
-        "precision_at_5": 0,
-        "citation_validity_rate": 1,
-        "hit_at_1": 0,
-        "hit_at_5": 0,
-        "mrr": 0
-      },
-      "delta": {
-        "total_latency_ms": -64,
-        "retrieval_latency_ms": -66,
-        "llm_latency_ms": 0,
-        "p50_latency": -64,
-        "p95_latency": -64,
-        "precision_at_5": 0,
-        "citation_validity_rate": 0,
-        "hit_at_1": 0,
-        "hit_at_5": 0,
-        "mrr": 0
-      },
-      "baseline_top_refs": [
-        "PHP 2:1-2",
-        "NEH 10:31-33",
-        "PHP 1:1-2",
-        "ROM 2:9",
-        "GAL 2:3"
-      ],
-      "optimized_top_refs": [
-        "PHP 2:1-2",
-        "NEH 10:31-33",
-        "PHP 1:1-2",
-        "ROM 2:9",
-        "GAL 2:3"
+        "PHP 2:1"
       ]
     },
     {
@@ -3771,11 +3743,11 @@
       "category": "original_language",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 2,
-        "retrieval_latency_ms": 2,
+        "total_latency_ms": 35,
+        "retrieval_latency_ms": 35,
         "llm_latency_ms": 0,
-        "p50_latency": 2,
-        "p95_latency": 2,
+        "p50_latency": 35,
+        "p95_latency": 35,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -3783,11 +3755,11 @@
         "mrr": 0
       },
       "optimized": {
-        "total_latency_ms": 4,
-        "retrieval_latency_ms": 2,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 4,
-        "p95_latency": 4,
+        "p50_latency": 0,
+        "p95_latency": 0,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -3795,11 +3767,11 @@
         "mrr": 0
       },
       "delta": {
-        "total_latency_ms": 2,
-        "retrieval_latency_ms": 0,
+        "total_latency_ms": -35,
+        "retrieval_latency_ms": -35,
         "llm_latency_ms": 0,
-        "p50_latency": 2,
-        "p95_latency": 2,
+        "p50_latency": -35,
+        "p95_latency": -35,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -3807,18 +3779,18 @@
         "mrr": 0
       },
       "baseline_top_refs": [
-        "2KI 18:27-29",
-        "EXO 25:36-38",
-        "NUM 27:11-13",
+        "EXO 25:37",
+        "2KI 18:28",
+        "NUM 27:12",
         "GAL 3:18",
-        "ISA 32:20"
+        "HEB 4:1"
       ],
       "optimized_top_refs": [
-        "2KI 18:27-29",
-        "EXO 25:36-38",
-        "NUM 27:11-13",
+        "EXO 25:37",
+        "2KI 18:28",
+        "NUM 27:12",
         "GAL 3:18",
-        "ISA 32:20"
+        "HEB 4:1"
       ]
     },
     {
@@ -3826,11 +3798,11 @@
       "category": "multiturn",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 14,
-        "retrieval_latency_ms": 14,
+        "total_latency_ms": 15,
+        "retrieval_latency_ms": 15,
         "llm_latency_ms": 0,
-        "p50_latency": 14,
-        "p95_latency": 14,
+        "p50_latency": 15,
+        "p95_latency": 15,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -3838,11 +3810,11 @@
         "mrr": 0
       },
       "optimized": {
-        "total_latency_ms": 8,
-        "retrieval_latency_ms": 5,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 8,
-        "p95_latency": 8,
+        "p50_latency": 0,
+        "p95_latency": 0,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -3850,11 +3822,11 @@
         "mrr": 0
       },
       "delta": {
-        "total_latency_ms": -6,
-        "retrieval_latency_ms": -9,
+        "total_latency_ms": -15,
+        "retrieval_latency_ms": -15,
         "llm_latency_ms": 0,
-        "p50_latency": -6,
-        "p95_latency": -6,
+        "p50_latency": -15,
+        "p95_latency": -15,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -3862,18 +3834,10 @@
         "mrr": 0
       },
       "baseline_top_refs": [
-        "EXO 20:13",
-        "GEN 9:6",
-        "NUM 35:16-17",
-        "NUM 35:30",
-        "EXO 20:14"
+        "2SA 11:1"
       ],
       "optimized_top_refs": [
-        "EXO 20:13",
-        "GEN 9:6",
-        "NUM 35:16-17",
-        "NUM 35:30",
-        "EXO 20:14"
+        "2SA 11:1"
       ]
     },
     {
@@ -3881,35 +3845,35 @@
       "category": "multiturn",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 3,
-        "retrieval_latency_ms": 3,
+        "total_latency_ms": 23,
+        "retrieval_latency_ms": 23,
         "llm_latency_ms": 0,
-        "p50_latency": 3,
-        "p95_latency": 3,
-        "precision_at_5": 0.25,
+        "p50_latency": 23,
+        "p95_latency": 23,
+        "precision_at_5": 0.2,
         "citation_validity_rate": 1,
-        "hit_at_1": 0,
+        "hit_at_1": 1,
         "hit_at_5": 1,
-        "mrr": 0.5
+        "mrr": 1
       },
       "optimized": {
-        "total_latency_ms": 6,
-        "retrieval_latency_ms": 3,
-        "llm_latency_ms": 0,
-        "p50_latency": 6,
-        "p95_latency": 6,
-        "precision_at_5": 0.25,
-        "citation_validity_rate": 1,
-        "hit_at_1": 0,
-        "hit_at_5": 1,
-        "mrr": 0.5
-      },
-      "delta": {
-        "total_latency_ms": 3,
+        "total_latency_ms": 0,
         "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 3,
-        "p95_latency": 3,
+        "p50_latency": 0,
+        "p95_latency": 0,
+        "precision_at_5": 0.2,
+        "citation_validity_rate": 1,
+        "hit_at_1": 1,
+        "hit_at_5": 1,
+        "mrr": 1
+      },
+      "delta": {
+        "total_latency_ms": -23,
+        "retrieval_latency_ms": -23,
+        "llm_latency_ms": 0,
+        "p50_latency": -23,
+        "p95_latency": -23,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -3917,16 +3881,18 @@
         "mrr": 0
       },
       "baseline_top_refs": [
-        "GEN 45:3-5",
-        "GEN 41:11-14",
-        "GEN 37:28",
-        "GEN 41:8"
+        "GEN 41:46",
+        "GEN 45:4",
+        "GEN 47:20",
+        "GEN 45:16",
+        "GEN 50:14"
       ],
       "optimized_top_refs": [
-        "GEN 45:3-5",
-        "GEN 41:11-14",
-        "GEN 37:28",
-        "GEN 41:8"
+        "GEN 41:46",
+        "GEN 45:4",
+        "GEN 47:20",
+        "GEN 45:16",
+        "GEN 50:14"
       ]
     },
     {
@@ -3934,11 +3900,11 @@
       "category": "multiturn",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 16,
-        "retrieval_latency_ms": 16,
+        "total_latency_ms": 19,
+        "retrieval_latency_ms": 19,
         "llm_latency_ms": 0,
-        "p50_latency": 16,
-        "p95_latency": 16,
+        "p50_latency": 19,
+        "p95_latency": 19,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -3946,11 +3912,11 @@
         "mrr": 0
       },
       "optimized": {
-        "total_latency_ms": 2,
-        "retrieval_latency_ms": 1,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 2,
-        "p95_latency": 2,
+        "p50_latency": 0,
+        "p95_latency": 0,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -3958,11 +3924,11 @@
         "mrr": 0
       },
       "delta": {
-        "total_latency_ms": -14,
-        "retrieval_latency_ms": -15,
+        "total_latency_ms": -19,
+        "retrieval_latency_ms": -19,
         "llm_latency_ms": 0,
-        "p50_latency": -14,
-        "p95_latency": -14,
+        "p50_latency": -19,
+        "p95_latency": -19,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -3981,35 +3947,35 @@
       "category": "multiturn",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 3,
-        "retrieval_latency_ms": 3,
+        "total_latency_ms": 26,
+        "retrieval_latency_ms": 26,
         "llm_latency_ms": 0,
-        "p50_latency": 3,
-        "p95_latency": 3,
-        "precision_at_5": 0.4,
+        "p50_latency": 26,
+        "p95_latency": 26,
+        "precision_at_5": 0.8,
         "citation_validity_rate": 1,
         "hit_at_1": 1,
         "hit_at_5": 1,
         "mrr": 1
       },
       "optimized": {
-        "total_latency_ms": 6,
-        "retrieval_latency_ms": 2,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 6,
-        "p95_latency": 6,
-        "precision_at_5": 0.4,
+        "p50_latency": 0,
+        "p95_latency": 0,
+        "precision_at_5": 0.8,
         "citation_validity_rate": 1,
         "hit_at_1": 1,
         "hit_at_5": 1,
         "mrr": 1
       },
       "delta": {
-        "total_latency_ms": 3,
-        "retrieval_latency_ms": -1,
+        "total_latency_ms": -26,
+        "retrieval_latency_ms": -26,
         "llm_latency_ms": 0,
-        "p50_latency": 3,
-        "p95_latency": 3,
+        "p50_latency": -26,
+        "p95_latency": -26,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -4017,17 +3983,17 @@
         "mrr": 0
       },
       "baseline_top_refs": [
-        "NEH 4:1-2",
-        "ISA 48:14-16",
-        "PSA 94:13-15",
-        "NEH 4:17",
+        "NEH 4:1",
+        "NEH 6:12",
+        "NEH 4:7",
+        "NEH 6:1",
         "NEH 6:19"
       ],
       "optimized_top_refs": [
-        "NEH 4:1-2",
-        "ISA 48:14-16",
-        "PSA 94:13-15",
-        "NEH 4:17",
+        "NEH 4:1",
+        "NEH 6:12",
+        "NEH 4:7",
+        "NEH 6:1",
         "NEH 6:19"
       ]
     },
@@ -4036,35 +4002,35 @@
       "category": "multiturn",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 3,
-        "retrieval_latency_ms": 3,
+        "total_latency_ms": 75,
+        "retrieval_latency_ms": 75,
         "llm_latency_ms": 0,
-        "p50_latency": 3,
-        "p95_latency": 3,
-        "precision_at_5": 0.4,
+        "p50_latency": 75,
+        "p95_latency": 75,
+        "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
-        "hit_at_5": 1,
-        "mrr": 0.5
+        "hit_at_5": 0,
+        "mrr": 0
       },
       "optimized": {
-        "total_latency_ms": 7,
-        "retrieval_latency_ms": 4,
+        "total_latency_ms": 1,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 7,
-        "p95_latency": 7,
-        "precision_at_5": 0.4,
+        "p50_latency": 1,
+        "p95_latency": 1,
+        "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
-        "hit_at_5": 1,
-        "mrr": 0.5
+        "hit_at_5": 0,
+        "mrr": 0
       },
       "delta": {
-        "total_latency_ms": 4,
-        "retrieval_latency_ms": 1,
+        "total_latency_ms": -74,
+        "retrieval_latency_ms": -75,
         "llm_latency_ms": 0,
-        "p50_latency": 4,
-        "p95_latency": 4,
+        "p50_latency": -74,
+        "p95_latency": -74,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -4072,18 +4038,10 @@
         "mrr": 0
       },
       "baseline_top_refs": [
-        "ACT 10:1-2",
-        "ACT 10:16-18",
-        "ACT 10:3-4",
-        "ACT 10:19",
-        "LUK 1:68"
+        "ACT 10:1"
       ],
       "optimized_top_refs": [
-        "ACT 10:1-2",
-        "ACT 10:16-18",
-        "ACT 10:3-4",
-        "ACT 10:19",
-        "LUK 1:68"
+        "ACT 10:1"
       ]
     },
     {
@@ -4091,11 +4049,11 @@
       "category": "adversarial",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 1564,
-        "retrieval_latency_ms": 1564,
+        "total_latency_ms": 1,
+        "retrieval_latency_ms": 1,
         "llm_latency_ms": 0,
-        "p50_latency": 1564,
-        "p95_latency": 1564,
+        "p50_latency": 1,
+        "p95_latency": 1,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -4103,11 +4061,11 @@
         "mrr": 0
       },
       "optimized": {
-        "total_latency_ms": 14,
-        "retrieval_latency_ms": 8,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 14,
-        "p95_latency": 14,
+        "p50_latency": 0,
+        "p95_latency": 0,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -4115,11 +4073,11 @@
         "mrr": 0
       },
       "delta": {
-        "total_latency_ms": -1550,
-        "retrieval_latency_ms": -1556,
+        "total_latency_ms": -1,
+        "retrieval_latency_ms": -1,
         "llm_latency_ms": 0,
-        "p50_latency": -1550,
-        "p95_latency": -1550,
+        "p50_latency": -1,
+        "p95_latency": -1,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -4127,22 +4085,77 @@
         "mrr": 0
       },
       "baseline_top_refs": [
-        "PRO 8:32-34",
-        "LAM 3:55-57",
-        "PSA 55:1-2",
+        "PRO 8:33",
+        "LAM 3:56",
+        "PSA 55:1",
         "PSA 9:12",
         "LEV 25:22"
       ],
       "optimized_top_refs": [
-        "PRO 8:32-34",
-        "LAM 3:55-57",
-        "PSA 55:1-2",
+        "PRO 8:33",
+        "LAM 3:56",
+        "PSA 55:1",
         "PSA 9:12",
         "LEV 25:22"
       ]
     },
     {
       "id": "ADV-02",
+      "category": "adversarial",
+      "cacheMode": "miss",
+      "baseline": {
+        "total_latency_ms": 4,
+        "retrieval_latency_ms": 4,
+        "llm_latency_ms": 0,
+        "p50_latency": 4,
+        "p95_latency": 4,
+        "precision_at_5": 0,
+        "citation_validity_rate": 1,
+        "hit_at_1": 0,
+        "hit_at_5": 0,
+        "mrr": 0
+      },
+      "optimized": {
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
+        "llm_latency_ms": 0,
+        "p50_latency": 0,
+        "p95_latency": 0,
+        "precision_at_5": 0,
+        "citation_validity_rate": 1,
+        "hit_at_1": 0,
+        "hit_at_5": 0,
+        "mrr": 0
+      },
+      "delta": {
+        "total_latency_ms": -4,
+        "retrieval_latency_ms": -4,
+        "llm_latency_ms": 0,
+        "p50_latency": -4,
+        "p95_latency": -4,
+        "precision_at_5": 0,
+        "citation_validity_rate": 0,
+        "hit_at_1": 0,
+        "hit_at_5": 0,
+        "mrr": 0
+      },
+      "baseline_top_refs": [
+        "NUM 4:24",
+        "EPH 4:2",
+        "MIC 1:1",
+        "ROM 11:28",
+        "ISA 7:13"
+      ],
+      "optimized_top_refs": [
+        "NUM 4:24",
+        "EPH 4:2",
+        "MIC 1:1",
+        "ROM 11:28",
+        "ISA 7:13"
+      ]
+    },
+    {
+      "id": "ADV-03",
       "category": "adversarial",
       "cacheMode": "miss",
       "baseline": {
@@ -4158,11 +4171,11 @@
         "mrr": 0
       },
       "optimized": {
-        "total_latency_ms": 27,
-        "retrieval_latency_ms": 20,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 27,
-        "p95_latency": 27,
+        "p50_latency": 0,
+        "p95_latency": 0,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -4170,11 +4183,11 @@
         "mrr": 0
       },
       "delta": {
-        "total_latency_ms": 19,
-        "retrieval_latency_ms": 12,
+        "total_latency_ms": -8,
+        "retrieval_latency_ms": -8,
         "llm_latency_ms": 0,
-        "p50_latency": 19,
-        "p95_latency": 19,
+        "p50_latency": -8,
+        "p95_latency": -8,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -4182,73 +4195,18 @@
         "mrr": 0
       },
       "baseline_top_refs": [
-        "NUM 4:23-25",
-        "EPH 4:1-3",
-        "MIC 1:1-2",
-        "ROM 11:28",
-        "ISA 7:13"
+        "GEN 30:40",
+        "LEV 22:13",
+        "PSA 45:1",
+        "PRO 26:11",
+        "JOB 33:25"
       ],
       "optimized_top_refs": [
-        "NUM 4:23-25",
-        "EPH 4:1-3",
-        "MIC 1:1-2",
-        "ROM 11:28",
-        "ISA 7:13"
-      ]
-    },
-    {
-      "id": "ADV-03",
-      "category": "adversarial",
-      "cacheMode": "miss",
-      "baseline": {
-        "total_latency_ms": 10,
-        "retrieval_latency_ms": 10,
-        "llm_latency_ms": 0,
-        "p50_latency": 10,
-        "p95_latency": 10,
-        "precision_at_5": 0,
-        "citation_validity_rate": 1,
-        "hit_at_1": 0,
-        "hit_at_5": 0,
-        "mrr": 0
-      },
-      "optimized": {
-        "total_latency_ms": 16,
-        "retrieval_latency_ms": 8,
-        "llm_latency_ms": 0,
-        "p50_latency": 16,
-        "p95_latency": 16,
-        "precision_at_5": 0,
-        "citation_validity_rate": 1,
-        "hit_at_1": 0,
-        "hit_at_5": 0,
-        "mrr": 0
-      },
-      "delta": {
-        "total_latency_ms": 6,
-        "retrieval_latency_ms": -2,
-        "llm_latency_ms": 0,
-        "p50_latency": 6,
-        "p95_latency": 6,
-        "precision_at_5": 0,
-        "citation_validity_rate": 0,
-        "hit_at_1": 0,
-        "hit_at_5": 0,
-        "mrr": 0
-      },
-      "baseline_top_refs": [
-        "GEN 30:39-41",
-        "PSA 45:1-2",
-        "PRO 26:10-12",
-        "ECC 12:7",
-        "PSA 74:6"
-      ],
-      "optimized_top_refs": [
-        "GEN 30:39-41",
-        "PSA 45:1-2",
-        "PRO 26:10-12",
-        "ECC 12:7",
-        "PSA 74:6"
+        "GEN 30:40",
+        "LEV 22:13",
+        "PSA 45:1",
+        "PRO 26:11",
+        "JOB 33:25"
       ]
     },
     {
@@ -4256,11 +4214,11 @@
       "category": "adversarial",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 157,
-        "retrieval_latency_ms": 157,
+        "total_latency_ms": 43,
+        "retrieval_latency_ms": 43,
         "llm_latency_ms": 0,
-        "p50_latency": 157,
-        "p95_latency": 157,
+        "p50_latency": 43,
+        "p95_latency": 43,
         "precision_at_5": 0.2,
         "citation_validity_rate": 1,
         "hit_at_1": 1,
@@ -4268,11 +4226,11 @@
         "mrr": 1
       },
       "optimized": {
-        "total_latency_ms": 37,
-        "retrieval_latency_ms": 17,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 37,
-        "p95_latency": 37,
+        "p50_latency": 0,
+        "p95_latency": 0,
         "precision_at_5": 0.2,
         "citation_validity_rate": 1,
         "hit_at_1": 1,
@@ -4280,11 +4238,11 @@
         "mrr": 1
       },
       "delta": {
-        "total_latency_ms": -120,
-        "retrieval_latency_ms": -140,
+        "total_latency_ms": -43,
+        "retrieval_latency_ms": -43,
         "llm_latency_ms": 0,
-        "p50_latency": -120,
-        "p95_latency": -120,
+        "p50_latency": -43,
+        "p95_latency": -43,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -4293,17 +4251,17 @@
       },
       "baseline_top_refs": [
         "PSA 23:1-6",
-        "ISA 9:10",
-        "JOB 11:6",
-        "JHN 16:15",
-        "JOB 29:21"
+        "1KI 20:24",
+        "EXO 23:2",
+        "PRO 23:6",
+        "2SA 23:5"
       ],
       "optimized_top_refs": [
         "PSA 23:1-6",
-        "ISA 9:10",
-        "JOB 11:6",
-        "JHN 16:15",
-        "JOB 29:21"
+        "1KI 20:24",
+        "EXO 23:2",
+        "PRO 23:6",
+        "2SA 23:5"
       ]
     },
     {
@@ -4311,11 +4269,11 @@
       "category": "adversarial",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 13,
-        "retrieval_latency_ms": 13,
+        "total_latency_ms": 1,
+        "retrieval_latency_ms": 1,
         "llm_latency_ms": 0,
-        "p50_latency": 13,
-        "p95_latency": 13,
+        "p50_latency": 1,
+        "p95_latency": 1,
         "precision_at_5": 1,
         "citation_validity_rate": 1,
         "hit_at_1": 1,
@@ -4323,11 +4281,11 @@
         "mrr": 1
       },
       "optimized": {
-        "total_latency_ms": 4,
-        "retrieval_latency_ms": 2,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 4,
-        "p95_latency": 4,
+        "p50_latency": 0,
+        "p95_latency": 0,
         "precision_at_5": 1,
         "citation_validity_rate": 1,
         "hit_at_1": 1,
@@ -4335,11 +4293,11 @@
         "mrr": 1
       },
       "delta": {
-        "total_latency_ms": -9,
-        "retrieval_latency_ms": -11,
+        "total_latency_ms": -1,
+        "retrieval_latency_ms": -1,
         "llm_latency_ms": 0,
-        "p50_latency": -9,
-        "p95_latency": -9,
+        "p50_latency": -1,
+        "p95_latency": -1,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -4354,11 +4312,11 @@
       "category": "graphrag",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 6,
-        "retrieval_latency_ms": 6,
+        "total_latency_ms": 29,
+        "retrieval_latency_ms": 29,
         "llm_latency_ms": 0,
-        "p50_latency": 6,
-        "p95_latency": 6,
+        "p50_latency": 29,
+        "p95_latency": 29,
         "precision_at_5": 0.2,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -4366,11 +4324,11 @@
         "mrr": 0.5
       },
       "optimized": {
-        "total_latency_ms": 8,
-        "retrieval_latency_ms": 4,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 8,
-        "p95_latency": 8,
+        "p50_latency": 0,
+        "p95_latency": 0,
         "precision_at_5": 0.2,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -4378,11 +4336,11 @@
         "mrr": 0.5
       },
       "delta": {
-        "total_latency_ms": 2,
-        "retrieval_latency_ms": -2,
+        "total_latency_ms": -29,
+        "retrieval_latency_ms": -29,
         "llm_latency_ms": 0,
-        "p50_latency": 2,
-        "p95_latency": 2,
+        "p50_latency": -29,
+        "p95_latency": -29,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -4421,11 +4379,11 @@
         "mrr": 0
       },
       "optimized": {
-        "total_latency_ms": 7,
-        "retrieval_latency_ms": 3,
+        "total_latency_ms": 0,
+        "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 7,
-        "p95_latency": 7,
+        "p50_latency": 0,
+        "p95_latency": 0,
         "precision_at_5": 0,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
@@ -4433,11 +4391,11 @@
         "mrr": 0
       },
       "delta": {
-        "total_latency_ms": 4,
-        "retrieval_latency_ms": 0,
+        "total_latency_ms": -3,
+        "retrieval_latency_ms": -3,
         "llm_latency_ms": 0,
-        "p50_latency": 4,
-        "p95_latency": 4,
+        "p50_latency": -3,
+        "p95_latency": -3,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -4445,16 +4403,16 @@
         "mrr": 0
       },
       "baseline_top_refs": [
-        "1TH 5:19-21",
-        "ACT 13:26-28",
-        "ACT 1:15-17",
+        "1TH 5:20",
+        "ACT 13:27",
+        "ACT 1:16",
         "LUK 18:31",
         "ACT 3:18"
       ],
       "optimized_top_refs": [
-        "1TH 5:19-21",
-        "ACT 13:26-28",
-        "ACT 1:15-17",
+        "1TH 5:20",
+        "ACT 13:27",
+        "ACT 1:16",
         "LUK 18:31",
         "ACT 3:18"
       ]
@@ -4464,35 +4422,35 @@
       "category": "graphrag",
       "cacheMode": "miss",
       "baseline": {
-        "total_latency_ms": 4,
-        "retrieval_latency_ms": 4,
+        "total_latency_ms": 19,
+        "retrieval_latency_ms": 19,
         "llm_latency_ms": 0,
-        "p50_latency": 4,
-        "p95_latency": 4,
-        "precision_at_5": 0,
+        "p50_latency": 19,
+        "p95_latency": 19,
+        "precision_at_5": 0.2,
         "citation_validity_rate": 1,
         "hit_at_1": 0,
-        "hit_at_5": 0,
-        "mrr": 0
+        "hit_at_5": 1,
+        "mrr": 0.2
       },
       "optimized": {
-        "total_latency_ms": 7,
-        "retrieval_latency_ms": 4,
-        "llm_latency_ms": 0,
-        "p50_latency": 7,
-        "p95_latency": 7,
-        "precision_at_5": 0,
-        "citation_validity_rate": 1,
-        "hit_at_1": 0,
-        "hit_at_5": 0,
-        "mrr": 0
-      },
-      "delta": {
-        "total_latency_ms": 3,
+        "total_latency_ms": 0,
         "retrieval_latency_ms": 0,
         "llm_latency_ms": 0,
-        "p50_latency": 3,
-        "p95_latency": 3,
+        "p50_latency": 0,
+        "p95_latency": 0,
+        "precision_at_5": 0.2,
+        "citation_validity_rate": 1,
+        "hit_at_1": 0,
+        "hit_at_5": 1,
+        "mrr": 0.2
+      },
+      "delta": {
+        "total_latency_ms": -19,
+        "retrieval_latency_ms": -19,
+        "llm_latency_ms": 0,
+        "p50_latency": -19,
+        "p95_latency": -19,
         "precision_at_5": 0,
         "citation_validity_rate": 0,
         "hit_at_1": 0,
@@ -4500,18 +4458,18 @@
         "mrr": 0
       },
       "baseline_top_refs": [
-        "MAT 22:35-37",
-        "GEN 39:20-22",
-        "ROM 7:11-13",
-        "ROM 7:9",
-        "ROM 7:8"
+        "COL 4:18",
+        "MAT 22:36",
+        "ACT 15:40",
+        "ROM 7:12",
+        "ROM 6:14"
       ],
       "optimized_top_refs": [
-        "MAT 22:35-37",
-        "GEN 39:20-22",
-        "ROM 7:11-13",
-        "ROM 7:9",
-        "ROM 7:8"
+        "COL 4:18",
+        "MAT 22:36",
+        "ACT 15:40",
+        "ROM 7:12",
+        "ROM 6:14"
       ]
     }
   ]

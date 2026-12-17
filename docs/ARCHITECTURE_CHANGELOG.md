@@ -287,6 +287,47 @@ Chronological log of major technical milestones, retrieval optimizations, and ar
     - Result: `npm audit` reports **0 vulnerabilities** across all 265 packages.
 * **Key Artifacts:** [`lib/bible-fetch.ts`](file:///home/sanjeev/projects/systems/bibleLM/lib/bible-fetch.ts), [`package.json`](file:///home/sanjeev/projects/systems/bibleLM/package.json), [`package-lock.json`](file:///home/sanjeev/projects/systems/bibleLM/package-lock.json), [`docs/ARCHITECTURE_CHANGELOG.md`](file:///home/sanjeev/projects/systems/bibleLM/docs/ARCHITECTURE_CHANGELOG.md).
 
+---
+
+## 15. Deep Audit, Rust/WASM Removal & Parnas Modular Consolidation
+* **Category:** Security Hardening, Codebase Simplification & Architecture Refactoring
+* **Date / Merge:** December 2026 / PR #44, `303db46`
+* **Description:** Consolidated module boundaries and hardened prompt/API trust seams across the Worker and frontend:
+  - **1. System-Prompt Disclosure Guard:** Added shingling + distinctive-phrase detection in [`worker/lib/prompt-leak-guard.ts`](file:///home/sanjeev/projects/systems/bibleLM/worker/lib/prompt-leak-guard.ts) and trust-boundary history normalization in [`worker/lib/validation.ts`](file:///home/sanjeev/projects/systems/bibleLM/worker/lib/validation.ts).
+  - **2. Rust/WASM Removal:** Removed unused Rust/WASM crates, binaries, and Node-only bridge code, consolidating execution onto pure TypeScript across both Node and Cloudflare Workers.
+  - **3. Parnas Information-Hiding Consolidation:** Extracted a single canonical Bible book/translation/type registry ([`lib/canon.ts`](file:///home/sanjeev/projects/systems/bibleLM/lib/canon.ts)), shared Worker rate-limit helper ([`worker/lib/rate-limit.ts`](file:///home/sanjeev/projects/systems/bibleLM/worker/lib/rate-limit.ts)), merged study loaders ([`lib/study-data.ts`](file:///home/sanjeev/projects/systems/bibleLM/lib/study-data.ts)), merged semantic retrieval helpers ([`lib/retrieval/semantic.ts`](file:///home/sanjeev/projects/systems/bibleLM/lib/retrieval/semantic.ts)), and flattened `ChatMessageMetadata`.
+
+* **Key Artifacts:** [`lib/canon.ts`](file:///home/sanjeev/projects/systems/bibleLM/lib/canon.ts), [`worker/lib/rate-limit.ts`](file:///home/sanjeev/projects/systems/bibleLM/worker/lib/rate-limit.ts), [`worker/lib/prompt-leak-guard.ts`](file:///home/sanjeev/projects/systems/bibleLM/worker/lib/prompt-leak-guard.ts), [`lib/study-data.ts`](file:///home/sanjeev/projects/systems/bibleLM/lib/study-data.ts).
+
+---
+
+## 16. Bounded Formal Verification (`everystate` / TLA+)
+* **Category:** Concurrency & State-Machine Verification
+* **Date:** December 2026
+* **Description:** Modeled 7 stateful subsystems in TLA+ under [`specs/`](file:///home/sanjeev/projects/systems/bibleLM/specs/README.md) (`InflightDedupe`, `ClientChatStream`, `LlmFallbackChain`, `ExternalFetchRetry`, `LruCache`, `StudyChapterSync`, `OpenGntNegCache`) and resolved 3 model-checked counterexamples in production code:
+  - [`lib/study-data.ts`](file:///home/sanjeev/projects/systems/bibleLM/lib/study-data.ts): stopped caching empty `{}` index responses on transient failures.
+  - [`lib/opengnt.ts`](file:///home/sanjeev/projects/systems/bibleLM/lib/opengnt.ts): stopped negative-caching `null` on transient NT dataset load failures.
+  - [`components/useNativeChat.ts`](file:///home/sanjeev/projects/systems/bibleLM/components/useNativeChat.ts): guaranteed `clearMessagePhase` clears stale `metadata.phase` on completion, abort, and error paths.
+
+* **Key Artifacts:** [`specs/README.md`](file:///home/sanjeev/projects/systems/bibleLM/specs/README.md), [`lib/study-data.ts`](file:///home/sanjeev/projects/systems/bibleLM/lib/study-data.ts), [`lib/opengnt.ts`](file:///home/sanjeev/projects/systems/bibleLM/lib/opengnt.ts), [`components/useNativeChat.ts`](file:///home/sanjeev/projects/systems/bibleLM/components/useNativeChat.ts).
+
+---
+
+## 17. Live Groq Token Streaming, Incremental Guardrails & Worker `ASSETS` Translation Loading
+* **Category:** Streaming Latency, Guardrail Safety & Edge Data Parity
+* **Date / Commits:** December 2026 / `e78fef9`, `1235f8f`
+* **Description:**
+  - **1. Live SSE Streaming with Incremental Sanitizer (`e78fef9`):**
+    Refactored [`lib/llm-fallback.ts`](file:///home/sanjeev/projects/systems/bibleLM/lib/llm-fallback.ts) to emit Groq tokens incrementally via `onChunk` (never mixing secondary/fallback output once downstream chunks have started, matching [`specs/LlmFallbackChain.tla`](file:///home/sanjeev/projects/systems/bibleLM/specs/LlmFallbackChain.tla)) and wired `abortSignal` cancellation. Updated [`worker/routes/chat.ts`](file:///home/sanjeev/projects/systems/bibleLM/worker/routes/chat.ts) to open `createUIMessageStreamResponse` immediately after retrieval with `start` metadata (`phase: 'synthesizing'` + retrieved `verses`), piping raw LLM deltas through `createStreamingResponseSanitizer` ([`worker/lib/response-normalizer.ts`](file:///home/sanjeev/projects/systems/bibleLM/worker/lib/response-normalizer.ts)). The sanitizer holds back `PROMPT_LEAK_HOLD_TOKENS` (`10`) tokens ([`worker/lib/prompt-leak-guard.ts`](file:///home/sanjeev/projects/systems/bibleLM/worker/lib/prompt-leak-guard.ts)) to abort disclosed system-prompt shingles before transmission, flushes completed balanced lines and sentences, applies shared line normalization, and runs `scrubInvalidCitations` per finalized segment.
+  - **2. Worker `ASSETS` Fallback for Non-BSB Translations (`1235f8f`):**
+    Added `setTranslationAssetFetcher` and `env.ASSETS` fallback to [`lib/translations.ts`](file:///home/sanjeev/projects/systems/bibleLM/lib/translations.ts), wired across [`worker/index.ts`](file:///home/sanjeev/projects/systems/bibleLM/worker/index.ts), [`worker/routes/chat.ts`](file:///home/sanjeev/projects/systems/bibleLM/worker/routes/chat.ts), and [`worker/routes/evaluate.ts`](file:///home/sanjeev/projects/systems/bibleLM/worker/routes/evaluate.ts). Non-BSB translations (`KJV`, `WEB`, `ASV`, `NHEB`, `PESHITTA`) now hydrate from the bundled `public/data/translations/*.json` Worker static assets when filesystem access is unavailable on Cloudflare Workers, restoring the zero-LLM `scripture-engine:instant` path for KJV/WEB direct references without external API calls.
+* **Measured Retrieval Benchmarks (JSON-only local run at `1235f8f`):**
+  - **Held-out (`benchmark:heldout`, 17/53 scenarios):** `precision@5 = 0.22`, `hit@1 = 0.35`, `hit@5 = 0.41`, `mrr = 0.38`, `citation_validity_rate = 1.0`; cold retrieval `36.59 ms` mean (`p50 = 12 ms`, `p95 = 339 ms`), warm cache `0 ms`.
+  - **Full live retrieval (`benchmark:live`, 53/53 scenarios):** `precision@5 = 0.21`, `hit@1 = 0.32`, `hit@5 = 0.47`, `mrr = 0.38`, `citation_validity_rate = 1.0`; cold retrieval `19.42 ms` mean (`p50 = 9 ms`, `p95 = 63 ms`), warm L1 cache `0.08 ms` mean (`p50 = 0 ms`, `p95 = 1 ms`); `benchmark:regression` status `ok`.
+
+* **Key Artifacts:** [`lib/llm-fallback.ts`](file:///home/sanjeev/projects/systems/bibleLM/lib/llm-fallback.ts), [`worker/lib/prompt-leak-guard.ts`](file:///home/sanjeev/projects/systems/bibleLM/worker/lib/prompt-leak-guard.ts), [`worker/lib/response-normalizer.ts`](file:///home/sanjeev/projects/systems/bibleLM/worker/lib/response-normalizer.ts), [`worker/routes/chat.ts`](file:///home/sanjeev/projects/systems/bibleLM/worker/routes/chat.ts), [`lib/translations.ts`](file:///home/sanjeev/projects/systems/bibleLM/lib/translations.ts), [`docs/benchmark/latest-report.md`](file:///home/sanjeev/projects/systems/bibleLM/docs/benchmark/latest-report.md).
+
+
 
 
 
