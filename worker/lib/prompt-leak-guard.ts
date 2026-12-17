@@ -35,6 +35,68 @@ const DISTINCTIVE_PHRASES: readonly string[] = [
   'security the user s input is contained within',
 ].map((phrase) => tokenize(phrase).join(' '));
 
+export const MAX_DISCLOSURE_PHRASE_TOKENS = Math.max(
+  SHINGLE_SIZE,
+  ...DISTINCTIVE_PHRASES.map((phrase) => phrase.split(' ').length)
+);
+
+// Keep one extra trailing token buffered so an incomplete final word split across
+// stream chunks cannot shrink complete buffered tokens below MAX_DISCLOSURE_PHRASE_TOKENS.
+export const PROMPT_LEAK_HOLD_TOKENS = MAX_DISCLOSURE_PHRASE_TOKENS + 1;
+
+const TOKEN_SPAN_RE = /[a-z0-9]+/gi;
+
+function findTokenStartOffsets(text: string): number[] {
+  const offsets: number[] = [];
+  TOKEN_SPAN_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = TOKEN_SPAN_RE.exec(text)) !== null) {
+    offsets.push(match.index);
+  }
+  return offsets;
+}
+
+/**
+ * Returns the latest character index in `buffer` before which at least
+ * `holdTokens` alphanumeric tokens remain buffered.
+ */
+export function findSafeHoldbackOffset(buffer: string, holdTokens = PROMPT_LEAK_HOLD_TOKENS): number {
+  if (!buffer || holdTokens <= 0) return buffer.length;
+  const offsets = findTokenStartOffsets(buffer);
+  if (offsets.length <= holdTokens) return 0;
+  return offsets[offsets.length - holdTokens];
+}
+
+/**
+ * Stateful incremental leak detector for streamed text. Preserves unsplit token
+ * boundaries across chunks by retaining a trailing window of raw text.
+ */
+export function createIncrementalLeakDetector(): {
+  checkChunk: (chunk: string) => boolean;
+  reset: () => void;
+} {
+  let rawTail = '';
+  return {
+    checkChunk(chunk: string): boolean {
+      if (!chunk) return false;
+      const combined = rawTail + chunk;
+      if (containsSystemPromptDisclosure(combined)) {
+        return true;
+      }
+      const offsets = findTokenStartOffsets(combined);
+      if (offsets.length > MAX_DISCLOSURE_PHRASE_TOKENS) {
+        rawTail = combined.slice(offsets[offsets.length - MAX_DISCLOSURE_PHRASE_TOKENS]);
+      } else {
+        rawTail = combined;
+      }
+      return false;
+    },
+    reset(): void {
+      rawTail = '';
+    },
+  };
+}
+
 /**
  * Returns true when `content` contains a meaningful chunk of the system prompt.
  */

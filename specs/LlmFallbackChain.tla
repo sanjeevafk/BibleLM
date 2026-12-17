@@ -7,7 +7,8 @@ EXTENDS Naturals
 CONSTANTS
   HasKey,         \* BOOLEAN
   HasAiBinding,   \* BOOLEAN
-  BufferChunks    \* TRUE in current code, FALSE in broken mutation (emits before EOF)
+  BufferChunks,   \* FALSE when streaming incrementally via onChunk
+  GuardMidStream  \* TRUE: never fall back once emittedCount > 0
 
 VARIABLES
   step,           \* "primary" | "secondary" | "workers_ai" | "done"
@@ -31,7 +32,7 @@ TypeOK ==
 
 NoPartialChunkLeak ==
   /\ emittedModel # "conflict"
-  /\ (emittedModel = "primary" => primaryStatus \in {"streaming", "ok"})
+  /\ (emittedModel = "primary" => primaryStatus \in {"streaming", "ok", "retryable_err", "auth_err", "empty"})
   /\ ((step = "done" /\ emittedCount > 0) => emittedModel = resultModel)
 
 AuthErrorSkipsSecondary ==
@@ -76,14 +77,19 @@ PrimaryFail(kind) ==
   /\ step = "primary"
   /\ kind \in {"retryable_err", "auth_err", "empty"}
   /\ primaryStatus' = kind
-  /\ IF kind \in {"retryable_err", "empty"}
-     THEN step' = "secondary"
-     ELSE step' = IF HasAiBinding THEN "workers_ai" ELSE "done"
-  /\ IF kind = "auth_err" /\ ~HasAiBinding
-     THEN /\ resultModel' = "context_only"
-          /\ finalFallback' = TRUE
+  /\ IF GuardMidStream /\ emittedCount > 0
+     THEN /\ step' = "done"
+          /\ resultModel' = "primary"
+          /\ finalFallback' = FALSE
           /\ timingCalls' = timingCalls + 1
-     ELSE UNCHANGED <<resultModel, finalFallback, timingCalls>>
+     ELSE /\ IF kind \in {"retryable_err", "empty"}
+             THEN step' = "secondary"
+             ELSE step' = IF HasAiBinding THEN "workers_ai" ELSE "done"
+          /\ IF kind = "auth_err" /\ ~HasAiBinding
+             THEN /\ resultModel' = "context_only"
+                  /\ finalFallback' = TRUE
+                  /\ timingCalls' = timingCalls + 1
+             ELSE UNCHANGED <<resultModel, finalFallback, timingCalls>>
   /\ UNCHANGED <<emittedModel, emittedCount>>
 
 SecondaryOutcome(ok) ==

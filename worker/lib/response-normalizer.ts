@@ -18,6 +18,14 @@ import {
 } from '../../lib/verse-response';
 import { BOOK_CODE_TO_NAME, expandCitationReference, buildCitationWhitelist } from '../../lib/prompts';
 import { ENABLE_RETRIEVAL_DEBUG } from '../../lib/feature-flags';
+import { scrubInvalidCitations } from './citation-scrubber';
+import {
+  PROMPT_DISCLOSURE_REFUSAL,
+  PROMPT_LEAK_HOLD_TOKENS,
+  createIncrementalLeakDetector,
+  findSafeHoldbackOffset,
+  guardPromptDisclosure,
+} from './prompt-leak-guard';
 
 const DEBUG_LLM = ENABLE_RETRIEVAL_DEBUG;
 
@@ -260,18 +268,31 @@ export function buildStructuredResponsePayload(
 export function normalizeResponseContent(content: string, verses: VerseContext[]): string {
   if (!content || !content.trim()) return content;
 
-  let normalized = content.replace(CRLF_RE, '\n').trim();
+  const state = { inOriginalBlock: false };
+  const body = transformNormalizedLines(content.replace(CRLF_RE, '\n').trim(), state);
+  let normalized = body.replace(MULTIPLE_NEWLINES_RE, '\n\n').trim();
 
-  normalized = normalized
+  const trailers = buildMissingResponseTrailers(normalized, verses);
+  if (trailers.length > 0) {
+    normalized = `${normalized}\n\n${trailers.join('\n\n')}`.trim();
+  }
+
+  return normalized;
+}
+
+function normalizeHeaderAndRefLine(line: string): string {
+  return line
     .replace(NORM_REF_1_RE, (_match, ref) => `- **${String(ref).trim()}**`)
     .replace(NORM_REF_2_RE, (_match, ref) => `- **${String(ref).trim()}**`)
     .replace(NORM_ORIG_HEADER_RE, '**Original language details:**');
+}
 
-  const lines = normalized.split('\n');
+function transformNormalizedLines(input: string, state: { inOriginalBlock: boolean }): string {
+  const lines = input.split('\n');
   const output: string[] = [];
-  let inOriginalBlock = false;
 
-  for (const line of lines) {
+  for (const rawLine of lines) {
+    const line = normalizeHeaderAndRefLine(rawLine);
     const trimmed = line.trim();
     const formattedArtifact = formatMorphArtifactLine(line);
     if (formattedArtifact) {
@@ -280,7 +301,7 @@ export function normalizeResponseContent(content: string, verses: VerseContext[]
     }
 
     if (EXACT_ORIG_HEADER_RE.test(trimmed)) {
-      inOriginalBlock = true;
+      state.inOriginalBlock = true;
       output.push('**Original language details:**');
       continue;
     }
@@ -291,9 +312,9 @@ export function normalizeResponseContent(content: string, verses: VerseContext[]
       TEXTUAL_CONCLUSION_RE.test(trimmed) ||
       ALL_QUOTES_LINE_RE.test(trimmed);
 
-    if (inOriginalBlock && startsNewVerse) inOriginalBlock = false;
+    if (state.inOriginalBlock && startsNewVerse) state.inOriginalBlock = false;
 
-    if (inOriginalBlock && LIST_ITEM_RE.test(trimmed)) {
+    if (state.inOriginalBlock && LIST_ITEM_RE.test(trimmed)) {
       output.push(normalizeOriginalKeywordLine(line));
       continue;
     }
@@ -301,14 +322,16 @@ export function normalizeResponseContent(content: string, verses: VerseContext[]
     output.push(line);
   }
 
-  normalized = output.join('\n').replace(MULTIPLE_NEWLINES_RE, '\n\n').trim();
+  return output.join('\n');
+}
 
-  if (!BOLD_CITATION_RE.test(normalized) && verses.length > 0) {
-    const refs = verses.map((verse) => `- **${verse.reference} (${verse.translation})**`).join('\n');
-    normalized = `${normalized}\n\n${refs}`.trim();
+function buildMissingResponseTrailers(content: string, verses: VerseContext[]): string[] {
+  const trailers: string[] = [];
+  if (!BOLD_CITATION_RE.test(content) && verses.length > 0) {
+    trailers.push(verses.map((verse) => `- **${verse.reference} (${verse.translation})**`).join('\n'));
   }
 
-  if (!ORIG_DETAILS_CHECK_RE.test(normalized)) {
+  if (!ORIG_DETAILS_CHECK_RE.test(content)) {
     const originalSections = verses
       .map((verse) => ({
         verse,
@@ -331,10 +354,282 @@ export function normalizeResponseContent(content: string, verses: VerseContext[]
       })
       .join('\n\n');
 
-    if (originalSections) normalized = `${normalized}\n\n${originalSections}`.trim();
+    if (originalSections) trailers.push(originalSections);
   }
 
-  return normalized;
+  return trailers;
+}
+
+// ---------------------------------------------------------------------------
+// Incremental streaming sanitizer (leak guard + normalization + citation scrub)
+// ---------------------------------------------------------------------------
+
+const SENTENCE_ABBR_RE =
+  /\b(?:cf|v|vv|ch|vs|viz|eg|ie|e\.g|i\.e|dr|mr|mrs|ms|st|rev|gen|exo|lev|num|deu|jos|jdg|rut|sa|ki|ch|ezr|neh|est|ps|pro|ecc|isa|jer|lam|eze|dan|hos|joe|amo|oba|jon|mic|nah|hab|zep|hag|zec|mal|mat|mrk|luk|jhn|act|rom|cor|gal|eph|php|col|the|tim|tit|phm|heb|jas|pet|jud)$/i;
+const STRUCTURED_LINE_START_RE = /^(?:[-*#`]|ref(?:erence)?\s*[:-]|orig\s*\||\*\*original)/i;
+const SENTENCE_CLOSE_CHARS_RE = /["'\u201d\u2019)\]]/;
+const LEADING_WS_RE = /^\s*/;
+const TRAILING_WS_RE = /\s*$/;
+const MAX_BUFFER_BEFORE_FORCED_SPLIT = 800;
+
+function isStructuredLinePrefix(prefix: string, inOriginalBlock: boolean): boolean {
+  if (inOriginalBlock) return true;
+  const trimmed = prefix.trimStart();
+  if (!trimmed) return false;
+  return STRUCTURED_LINE_START_RE.test(trimmed);
+}
+
+function findSafeSemanticBoundary(
+  buffer: string,
+  maxOffset: number,
+  inOriginalBlock: boolean
+): number {
+  if (maxOffset <= 0) return 0;
+  const limit = Math.min(maxOffset, buffer.length);
+  let parenDepth = 0;
+  let bracketDepth = 0;
+  let inCodeFence = false;
+  let inInlineCode = false;
+  let lineStart = 0;
+  let bestBoundary = 0;
+  let lastWhitespace = 0;
+
+  for (let i = 0; i < limit; i += 1) {
+    const ch = buffer[i];
+    if (ch === '`') {
+      if (buffer.startsWith('```', i)) {
+        inCodeFence = !inCodeFence;
+        i += 2;
+        continue;
+      }
+      if (!inCodeFence) inInlineCode = !inInlineCode;
+    } else if (!inCodeFence && !inInlineCode) {
+      if (ch === '(') parenDepth += 1;
+      else if (ch === ')' && parenDepth > 0) parenDepth -= 1;
+      else if (ch === '[') bracketDepth += 1;
+      else if (ch === ']' && bracketDepth > 0) bracketDepth -= 1;
+    }
+
+    if (ch === '\n') {
+      lineStart = i + 1;
+      if (parenDepth === 0 && bracketDepth === 0 && !inCodeFence && !inInlineCode) {
+        bestBoundary = i + 1;
+      }
+      lastWhitespace = i + 1;
+      continue;
+    }
+
+    if (ch === ' ' || ch === '\t') {
+      lastWhitespace = i + 1;
+    }
+
+    if (
+      parenDepth === 0 &&
+      bracketDepth === 0 &&
+      !inCodeFence &&
+      !inInlineCode &&
+      (ch === '.' || ch === '!' || ch === '?') &&
+      !isStructuredLinePrefix(buffer.slice(lineStart, i), inOriginalBlock)
+    ) {
+      if (ch === '.') {
+        const beforeDot = buffer.slice(lineStart, i);
+        if (/^\s*\d+$/.test(beforeDot) || SENTENCE_ABBR_RE.test(beforeDot)) {
+          continue;
+        }
+      }
+      let endIdx = i + 1;
+      while (endIdx < limit && SENTENCE_CLOSE_CHARS_RE.test(buffer[endIdx])) {
+        endIdx += 1;
+      }
+      if (endIdx < limit && /\s/.test(buffer[endIdx])) {
+        while (endIdx < limit && /[ \t]/.test(buffer[endIdx])) {
+          endIdx += 1;
+        }
+        bestBoundary = endIdx;
+      }
+    }
+  }
+
+  if (bestBoundary > 0) return bestBoundary;
+  if (limit >= MAX_BUFFER_BEFORE_FORCED_SPLIT && lastWhitespace > 0) {
+    return lastWhitespace;
+  }
+  return 0;
+}
+
+function scrubSegmentPreservingEdges(
+  segment: string,
+  verses: VerseContext[],
+  isFirstEmit: boolean
+): string {
+  const leadingMatch = segment.match(LEADING_WS_RE);
+  const trailingMatch = segment.match(TRAILING_WS_RE);
+  const leadingWs = leadingMatch ? leadingMatch[0] : '';
+  const trailingWs = trailingMatch ? trailingMatch[0] : '';
+  const coreEnd = Math.max(leadingWs.length, segment.length - trailingWs.length);
+  const core = segment.slice(leadingWs.length, coreEnd);
+
+  if (!core) {
+    return isFirstEmit ? '' : segment;
+  }
+
+  const scrubbedCore = scrubInvalidCitations(core, verses);
+  if (!scrubbedCore) {
+    // Only collapse dangling space separators if the entire core citation disappeared.
+    return isFirstEmit || !trailingWs.includes('\n') ? '' : trailingWs;
+  }
+
+  const prefix = isFirstEmit ? '' : leadingWs;
+  return `${prefix}${scrubbedCore}${trailingWs}`;
+}
+
+export type StreamingSanitizerFinishResult = {
+  content: string;
+  blocked: boolean;
+};
+
+export type StreamingResponseSanitizer = {
+  push: (chunk: string) => { deltas: string[]; blocked: boolean };
+  finish: () => StreamingSanitizerFinishResult & { deltas: string[] };
+  hasEmitted: () => boolean;
+};
+
+/**
+ * Incrementally applies prompt-leak detection, line normalization, and
+ * citation-whitelist scrubbing on streamed LLM tokens while holding back
+ * enough trailing tokens (`PROMPT_LEAK_HOLD_TOKENS`) so leaked system-prompt
+ * shingles are blocked before any part of the shingle reaches the client.
+ */
+export function createStreamingResponseSanitizer(
+  verses: VerseContext[]
+): StreamingResponseSanitizer {
+  const leakDetector = createIncrementalLeakDetector();
+  const normState = { inOriginalBlock: false };
+  let rawBuffer = '';
+  let emittedText = '';
+  let blocked = false;
+  let trailingNewlines = 0;
+
+  const normalizeBlankRun = (chunk: string): string => {
+    if (!chunk) return '';
+    let out = chunk.replace(MULTIPLE_NEWLINES_RE, '\n\n');
+    if (trailingNewlines > 0 && out.startsWith('\n')) {
+      const allowedNewlines = Math.max(0, 2 - trailingNewlines);
+      let leadingNl = 0;
+      while (leadingNl < out.length && out[leadingNl] === '\n') leadingNl += 1;
+      if (leadingNl > allowedNewlines) {
+        out = out.slice(leadingNl - allowedNewlines);
+      }
+    }
+    return out;
+  };
+
+  const emitRawSegment = (rawSegment: string, isFinal: boolean): string | null => {
+    const normalizedInput = rawSegment.replace(CRLF_RE, '\n');
+    let formatted: string;
+    if (isFinal) {
+      formatted = transformNormalizedLines(normalizedInput, normState);
+    } else {
+      const lastNl = normalizedInput.lastIndexOf('\n');
+      if (lastNl !== -1) {
+        const completeLines = normalizedInput.slice(0, lastNl);
+        const trailingProse = normalizedInput.slice(lastNl + 1);
+        formatted = `${transformNormalizedLines(completeLines, normState)}\n${trailingProse}`;
+      } else {
+        formatted = normalizedInput;
+      }
+    }
+
+    const isFirstEmit = emittedText.length === 0;
+    let scrubbed = scrubSegmentPreservingEdges(formatted, verses, isFirstEmit);
+    if (isFinal) {
+      scrubbed = scrubbed.trimEnd();
+    }
+    const cleanChunk = normalizeBlankRun(scrubbed);
+    if (!cleanChunk) return null;
+
+    emittedText += cleanChunk;
+    const match = cleanChunk.match(/\n+$/);
+    trailingNewlines = match ? Math.min(2, match[0].length) : 0;
+    return cleanChunk;
+  };
+
+  return {
+    push(chunk: string): { deltas: string[]; blocked: boolean } {
+      if (blocked) return { deltas: [], blocked: true };
+      if (!chunk) return { deltas: [], blocked: false };
+
+      if (leakDetector.checkChunk(chunk)) {
+        blocked = true;
+        rawBuffer = '';
+        return { deltas: [], blocked: true };
+      }
+
+      rawBuffer += chunk;
+      const deltas: string[] = [];
+      const maxHoldOffset = findSafeHoldbackOffset(rawBuffer, PROMPT_LEAK_HOLD_TOKENS);
+      const boundary = findSafeSemanticBoundary(rawBuffer, maxHoldOffset, normState.inOriginalBlock);
+      if (boundary > 0) {
+        const segment = rawBuffer.slice(0, boundary);
+        rawBuffer = rawBuffer.slice(boundary);
+        const out = emitRawSegment(segment, false);
+        if (out) deltas.push(out);
+      }
+
+      return { deltas, blocked: false };
+    },
+
+    finish(): StreamingSanitizerFinishResult & { deltas: string[] } {
+      if (blocked) {
+        return { deltas: [], content: PROMPT_DISCLOSURE_REFUSAL, blocked: true };
+      }
+
+      const deltas: string[] = [];
+      if (rawBuffer.length > 0) {
+        const remainder = rawBuffer;
+        rawBuffer = '';
+        const out = emitRawSegment(remainder, true);
+        if (out) deltas.push(out);
+      } else if (emittedText) {
+        const trimmedEnd = emittedText.trimEnd();
+        if (trimmedEnd.length < emittedText.length) {
+          emittedText = trimmedEnd;
+        }
+      }
+
+      if (emittedText) {
+        const trailers = buildMissingResponseTrailers(emittedText, verses);
+        if (trailers.length > 0) {
+          const rawTrailer = trailers.join('\n\n');
+          if (!leakDetector.checkChunk(rawTrailer)) {
+            const scrubbedTrailer = scrubInvalidCitations(rawTrailer, verses).trim();
+            if (scrubbedTrailer) {
+              const sep = emittedText.endsWith('\n\n')
+                ? ''
+                : emittedText.endsWith('\n')
+                  ? '\n'
+                  : '\n\n';
+              const trailerDelta = `${sep}${scrubbedTrailer}`;
+              emittedText += trailerDelta;
+              deltas.push(trailerDelta);
+            }
+          }
+        }
+      }
+
+      const finalGuard = guardPromptDisclosure(emittedText);
+      if (finalGuard.blocked) {
+        blocked = true;
+        return { deltas: [], content: PROMPT_DISCLOSURE_REFUSAL, blocked: true };
+      }
+
+      return { deltas, content: emittedText, blocked: false };
+    },
+
+    hasEmitted(): boolean {
+      return emittedText.length > 0;
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------

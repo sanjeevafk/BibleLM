@@ -8,6 +8,7 @@ type FallbackOptions = {
   fallbackContent?: string;
   /** Cloudflare Workers AI binding for zero-config native LLM fallback */
   aiBinding?: unknown;
+  abortSignal?: AbortSignal;
   onChunk?: (chunk: string) => void | Promise<void>;
   onTiming?: (durationMs: number) => void;
 };
@@ -204,6 +205,44 @@ function buildContextOnlyContent(prompt: string): string {
   return lines.join('\n');
 }
 
+function createAttemptAbortSignal(callerSignal?: AbortSignal): {
+  signal: AbortSignal | undefined;
+  cleanup: () => void;
+} {
+  const timeoutSignal =
+    typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(STREAM_TIMEOUT_MS) : undefined;
+  if (!callerSignal) {
+    return { signal: timeoutSignal, cleanup: () => {} };
+  }
+  if (!timeoutSignal) {
+    return { signal: callerSignal, cleanup: () => {} };
+  }
+  if (typeof AbortSignal?.any === 'function') {
+    return { signal: AbortSignal.any([callerSignal, timeoutSignal]), cleanup: () => {} };
+  }
+  const controller = new AbortController();
+  const abortFrom = (source: AbortSignal) => () => controller.abort(source.reason);
+  if (callerSignal.aborted) {
+    controller.abort(callerSignal.reason);
+    return { signal: controller.signal, cleanup: () => {} };
+  }
+  if (timeoutSignal.aborted) {
+    controller.abort(timeoutSignal.reason);
+    return { signal: controller.signal, cleanup: () => {} };
+  }
+  const onCallerAbort = abortFrom(callerSignal);
+  const onTimeoutAbort = abortFrom(timeoutSignal);
+  callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+  timeoutSignal.addEventListener('abort', onTimeoutAbort, { once: true });
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      callerSignal.removeEventListener('abort', onCallerAbort);
+      timeoutSignal.removeEventListener('abort', onTimeoutAbort);
+    },
+  };
+}
+
 /**
  * Generates text using Groq with an optional fail-safe to context-only output.
  */
@@ -212,6 +251,7 @@ export async function generateWithFallback(
   options: FallbackOptions
 ): Promise<FallbackResult> {
   const startedAt = performance.now();
+  let hasEmittedAnyChunk = false;
 
   try {
     const maxTokens = options.maxTokens ?? DEFAULT_MAX_TOKENS;
@@ -225,7 +265,15 @@ export async function generateWithFallback(
       const groqModels = primary === secondary ? [primary] : [primary, secondary];
 
       for (const modelName of groqModels) {
+        let hasEmittedChunk = false;
+        const { signal: attemptSignal, cleanup: cleanupSignal } = createAttemptAbortSignal(options.abortSignal);
         try {
+          if (options.abortSignal?.aborted) {
+            throw options.abortSignal.reason instanceof Error
+              ? options.abortSignal.reason
+              : new Error('Generation aborted');
+          }
+
           const groqStream = streamText({
             model: groq(modelName),
             prompt,
@@ -233,28 +281,34 @@ export async function generateWithFallback(
             maxOutputTokens: maxTokens,
             frequencyPenalty: 0.3,
             presencePenalty: 0.2,
-            abortSignal: typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(STREAM_TIMEOUT_MS) : undefined,
+            abortSignal: attemptSignal,
           });
 
           const chunks: string[] = [];
           for await (const chunk of (await groqStream).textStream) {
+            if (!chunk) continue;
             chunks.push(chunk);
+            if (options.onChunk) {
+              hasEmittedChunk = true;
+              hasEmittedAnyChunk = true;
+              await options.onChunk(chunk);
+            }
           }
 
           const text = chunks.join('');
           if (text) {
             console.log(`[llm] Using Groq: ${modelName}`);
-            if (options.onChunk) {
-              for (const chunk of chunks) {
-                await options.onChunk(chunk);
-              }
-            }
             return { type: 'content', content: text, modelUsed: `groq:${modelName}`, chunks };
           }
           // Empty output: try next model before falling back to context-only.
           console.warn(`[llm] Groq returned empty text (${modelName}); trying next model.`);
           continue;
         } catch (error) {
+          // Never stitch a second model or fallback onto chunks already sent
+          // downstream, and propagate explicit caller aborts immediately.
+          if (options.abortSignal?.aborted || (hasEmittedChunk && options.onChunk)) {
+            throw error;
+          }
           console.warn('[llm] Groq error (%s):', modelName, error);
           if (isAuthError(error)) {
             // Misconfiguration — retrying another model won't help.
@@ -266,6 +320,8 @@ export async function generateWithFallback(
           }
           // For other errors, break and hit the fail-safe.
           break;
+        } finally {
+          cleanupSignal();
         }
       }
     }
@@ -281,7 +337,10 @@ export async function generateWithFallback(
         });
         if (res?.response) {
           console.log('[llm] Workers AI generation succeeded');
-          await options.onChunk?.(res.response);
+          if (options.onChunk) {
+            hasEmittedAnyChunk = true;
+            await options.onChunk(res.response);
+          }
           return {
             type: 'content',
             content: res.response,
@@ -306,6 +365,9 @@ export async function generateWithFallback(
       finalFallback: true,
     };
   } catch (error) {
+    if (options.abortSignal?.aborted || hasEmittedAnyChunk) {
+      throw error;
+    }
     console.error('[llm] Unexpected error:', error);
     return {
       type: 'content',

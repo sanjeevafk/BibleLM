@@ -101,4 +101,52 @@ describe('generateWithFallback', () => {
     expect(onTiming).toHaveBeenCalledOnce();
     expect(typeof onTiming.mock.calls[0][0]).toBe('number');
   });
+
+  it('delivers chunks incrementally via onChunk before stream completion', async () => {
+    const events: string[] = [];
+    let releaseSecond!: () => void;
+    const secondReady = new Promise<void>((resolve) => {
+      releaseSecond = resolve;
+    });
+
+    mockStreamText.mockResolvedValueOnce({
+      textStream: (async function* () {
+        yield 'First ';
+        events.push('after-first-yield');
+        await secondReady;
+        yield 'second';
+      })(),
+    });
+
+    const promise = callFallback({
+      onChunk: (chunk) => {
+        events.push(`chunk:${chunk}`);
+        if (chunk === 'First ') {
+          releaseSecond();
+        }
+      },
+    });
+
+    const result = await promise;
+    expect(result.content).toBe('First second');
+    // onChunk('First ') must execute before the generator resumes past the yield.
+    expect(events[0]).toBe('chunk:First ');
+    expect(events).toContain('chunk:second');
+  });
+
+  it('does not mix secondary output if primary fails after already emitting chunks', async () => {
+    mockStreamText
+      .mockResolvedValueOnce({
+        textStream: (async function* () {
+          yield 'Partial text ';
+          throw new Error('upstream dropped mid-stream');
+        })(),
+      })
+      .mockResolvedValueOnce({
+        textStream: mockTextStream(['Should not run']),
+      });
+
+    await expect(callFallback({ onChunk: () => {} })).rejects.toThrow('upstream dropped mid-stream');
+    expect(mockStreamText).toHaveBeenCalledTimes(1);
+  });
 });
