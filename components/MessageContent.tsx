@@ -66,9 +66,9 @@ function splitTableRow(line: string): string[] {
 
 function renderOriginalToken(code: string, key: string): ReactNode | null {
   if (!code.startsWith('orig|~|')) return null;
-  const [, word, translit, strongs, gloss, morph] = code.split('|~|');
+  const [, word, transliteration, strongs, gloss, morph] = code.split('|~|');
   if (!word?.trim() || !strongs?.trim()) return null;
-  return <OriginalLangBlock key={key} word={word} translit={translit} strongs={strongs} gloss={gloss} morph={morph} />;
+  return <OriginalLangBlock key={key} word={word} transliteration={transliteration} strongs={strongs} gloss={gloss} morph={morph} />;
 }
 
 function renderBlocks(lines: string[], prefix: string): ReactNode[] {

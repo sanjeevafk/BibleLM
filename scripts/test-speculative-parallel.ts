@@ -1,4 +1,4 @@
-import { retrieveContextForQuery } from '../lib/retrieval';
+import { retrieveContextForQuery } from '../lib/retrieval/pipeline';
 import { classifyAndRewriteQuery } from '../worker/lib/query-classifier';
 import * as dotenv from 'dotenv';
 import * as path from 'path';

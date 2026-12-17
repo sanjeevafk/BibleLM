@@ -125,25 +125,18 @@ export function compactStructuredChatResponse(
 
   const summary = normalizeText(response.analysis?.summary);
   const sections = response.sections
+    .filter((section) => Boolean(section.verse?.reference && section.verse?.translation && section.verse?.text))
     .map((section) => {
       const analysisSummary = normalizeText(section.analysis?.summary);
-      const originalLanguage = normalizeOriginalLanguageEntries(
-        section.original_language?.map((entry) => ({
-          word: entry.word,
-          strongs: entry.strongs,
-          gloss: entry.meaning,
-          transliteration: entry.transliteration,
-        })) || []
-      );
-
       return {
         verse: section.verse,
         ...(analysisSummary ? { analysis: { summary: analysisSummary } } : {}),
-        ...(originalLanguage.length > 0 ? { original_language: originalLanguage } : {}),
+        ...(section.original_language && section.original_language.length > 0
+          ? { original_language: section.original_language }
+          : {}),
         ...(section.peshitta ? { peshitta: normalizeText(section.peshitta) } : {}),
       };
-    })
-    .filter((section) => Boolean(section.verse?.reference && section.verse?.translation && section.verse?.text));
+    });
 
   if (sections.length === 0) {
     return undefined;

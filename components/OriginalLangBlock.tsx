@@ -1,16 +1,9 @@
 import React from 'react';
+import type { LexicalToken } from '@/lib/canon';
 import { decodeMorph } from '@/lib/morph-utils';
 import { useNativePopover } from './useNativePopover';
 
-export interface OriginalLangProps {
-  word: string;
-  translit?: string;
-  strongs: string;
-  gloss?: string;
-  morph?: string;
-}
-
-export const OriginalLangBlock = React.memo(function OriginalLangBlock({ word, translit, strongs, gloss, morph }: OriginalLangProps) {
+export const OriginalLangBlock = React.memo(function OriginalLangBlock({ word, transliteration, strongs, gloss, morph }: LexicalToken) {
   const normalizedWord = word?.trim() || '';
   const normalizedStrongs = strongs?.trim() || '';
   const normalizedGloss = gloss?.trim() || '';
@@ -61,8 +54,8 @@ export const OriginalLangBlock = React.memo(function OriginalLangBlock({ word, t
             {normalizedStrongs}
           </a>
         </div>
-        {translit && (
-          <div className="original-word-panel__transliteration">{translit}</div>
+        {transliteration && (
+          <div className="original-word-panel__transliteration">{transliteration}</div>
         )}
         {normalizedGloss && (
           <div className="original-word-panel__section">

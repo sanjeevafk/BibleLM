@@ -8,7 +8,7 @@ if (!process.env.KV_REST_API_URL || !process.env.POSTGRES_URL) {
 }
 
 // Now import after env is guaranteed
-import { retrieveContextForQuery } from '../lib/retrieval';
+import { retrieveContextForQuery } from '../lib/retrieval/pipeline';
 import type { VerseContext } from '../lib/bible-fetch';
 
 async function testTsk() {

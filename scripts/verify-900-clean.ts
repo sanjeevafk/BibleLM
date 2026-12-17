@@ -8,7 +8,7 @@ import dotenv from 'dotenv';
 import path from 'path';
 dotenv.config({ path: path.resolve(__dirname, '../.env.local') });
 
-import { retrieveContextForQuery } from '../lib/retrieval';
+import { retrieveContextForQuery } from '../lib/retrieval/pipeline';
 import { extractDirectReferences } from '../lib/retrieval/verse-fetch';
 import { buildContextPrompt } from '../lib/prompts';
 import { generateWithFallback } from '../lib/llm-fallback';

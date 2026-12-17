@@ -7,15 +7,13 @@
  */
 
 import { buildBudgetedContextPrompt, SYSTEM_PROMPT, stripTagLikeSequences } from '../../lib/prompts';
+import type { ChatTurn } from '../../lib/canon';
 import type { VerseContext } from '../../lib/bible-fetch';
 
 const NULL_BYTE_RE = /\0/g;
 const SYS_INSTRUCTION_RE = /system\s+instruction\s*:/gi;
 
-export type HistoryMessage = {
-  role: 'system' | 'assistant' | 'user';
-  content: string;
-};
+export type HistoryMessage = ChatTurn;
 
 /**
  * Builds the retrieval-grounded context prompt and separates out the raw
@@ -43,7 +41,7 @@ export function buildRetrievalPrompt(
  */
 export function appendConversationHistory(
   finalPrompt: string,
-  history: HistoryMessage[]
+  history: ChatTurn[]
 ): string {
   const historyLines = history
     .filter((m) => m.role !== 'system')

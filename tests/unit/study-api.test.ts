@@ -2,10 +2,11 @@ import { beforeEach, describe, expect, it, vi, afterEach } from 'vitest';
 
 import {
   clearStudyCache,
+  clearStudyDataCache,
   fetchStrongsDetail,
   fetchStudyChapter,
-} from '@/lib/study-api';
-import { clearStudyDataCache, setStudyFetchImpl } from '@/lib/study-data';
+  setStudyFetchImpl,
+} from '@/lib/study-data';
 
 const TRANSLATIONS_INDEX = {
   BSB: { LUK: 'bsb-LUK.json' },
@@ -71,7 +72,7 @@ describe('fetchStudyChapter (static assets)', () => {
     expect(chapter?.verses).toHaveLength(42);
     expect(chapter?.verses[24].primary).toContain('expert in the law');
     expect(chapter?.verses[24].secondary).toContain('certain lawyer');
-    expect(chapter?.verses[24].interlinear[1]).toMatchObject({ w: 'νομικός', strongs: 'G3544' });
+    expect(chapter?.verses[24].interlinear[1]).toMatchObject({ word: 'νομικός', strongs: 'G3544' });
     expect(chapter?.pericopes.map((p) => p.id)).toContain('parable-good-samaritan');
   });
 

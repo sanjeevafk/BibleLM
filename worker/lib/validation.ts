@@ -6,8 +6,14 @@
  * results so the route handler can produce well-formed HTTP responses.
  */
 
-const VALID_TRANSLATIONS = ['BSB', 'KJV', 'WEB', 'ASV', 'NHEB'] as const;
-export type SupportedTranslation = (typeof VALID_TRANSLATIONS)[number];
+import {
+  normalizeTranslation,
+  type ChatTurn,
+  type SupportedTranslation,
+  type TranslationCode,
+} from '../../lib/canon';
+
+export { normalizeTranslation, type ChatTurn as NormalizedMessage, type SupportedTranslation, type TranslationCode };
 
 /** Input bounds to prevent cost-DoS via oversized payloads. */
 export const MAX_QUERY_CHARS = 2000;
@@ -15,15 +21,10 @@ export const MAX_MESSAGE_CHARS = 4000;
 export const MAX_HISTORY_MESSAGES = 10;
 export const MAX_HISTORY_CHARS = 8000;
 
-export type NormalizedMessage = {
-  role: 'system' | 'assistant' | 'user';
-  content: string;
-};
-
 export type ParsedChatRequest = {
   query: string;
   requestedTranslation: SupportedTranslation;
-  modelHistory: NormalizedMessage[];
+  modelHistory: ChatTurn[];
   lastUserIndex: number;
 };
 
@@ -35,15 +36,6 @@ export type ChatRequestValidationError =
 export type ChatRequestValidationResult =
   | { ok: true; value: ParsedChatRequest }
   | { ok: false; error: ChatRequestValidationError };
-
-/** Normalises a translation string to one of the supported values, defaulting to BSB. */
-export function normalizeTranslation(input: string | null | undefined): SupportedTranslation {
-  if (!input) return 'BSB';
-  const upper = String(input).trim().toUpperCase();
-  return (VALID_TRANSLATIONS as readonly string[]).includes(upper)
-    ? (upper as SupportedTranslation)
-    : 'BSB';
-}
 
 /** Extracts a plain text string from a single raw message object. */
 function extractMessageContent(
@@ -102,10 +94,10 @@ export function parseChatRequest(
   const rawMessages = messages;
   const normalizedMessages = rawMessages
     .map(extractMessageContent)
-    .filter((m): m is NormalizedMessage => m !== null);
+    .filter((m): m is ChatTurn => m !== null);
 
   let lastUserIndex = -1;
-  let lastUserMessage: NormalizedMessage | undefined;
+  let lastUserMessage: ChatTurn | undefined;
   for (let i = normalizedMessages.length - 1; i >= 0; i -= 1) {
     if (normalizedMessages[i].role === 'user') {
       lastUserIndex = i;

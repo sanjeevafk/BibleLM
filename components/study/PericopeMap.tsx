@@ -1,10 +1,8 @@
 import React from 'react';
-import {
-  buildPericopeSegments,
-  type PericopeLike,
-} from '@/lib/study-utils';
+import type { Pericope } from '@/lib/canon';
+import { buildPericopeSegments } from '@/lib/study-utils';
 
-type PericopeMapProps<T extends PericopeLike = PericopeLike> = {
+type PericopeMapProps<T extends Pericope = Pericope> = {
   pericopes: T[];
   totalVerses: number;
   activePericopeId?: string;
@@ -17,7 +15,7 @@ type PericopeMapProps<T extends PericopeLike = PericopeLike> = {
  * reflect `(endVerse - startVerse + 1) / totalChapterVerses`. Clicking a
  * segment scrolls the parallel grid to that passage.
  */
-export const PericopeMap = React.memo(function PericopeMap<T extends PericopeLike = PericopeLike>({
+export const PericopeMap = React.memo(function PericopeMap<T extends Pericope = Pericope>({
   pericopes,
   totalVerses,
   activePericopeId,

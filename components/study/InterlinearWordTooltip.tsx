@@ -1,17 +1,21 @@
 import React from 'react';
 import { decodeMorph } from '@/lib/morph-utils';
-import { fetchStrongsDetail, type StrongsDetail, type StudyToken } from '@/lib/study-api';
+import {
+  fetchStrongsDetail,
+  type LexicalToken,
+  type StrongsEntry,
+} from '@/lib/study-data';
 import { useNativePopover } from '../useNativePopover';
 
 type InterlinearWordTooltipProps = {
-  token: StudyToken;
+  token: LexicalToken;
   className?: string;
 };
 
 type TooltipDetailState =
   | { status: 'idle' }
   | { status: 'loading' }
-  | { status: 'resolved'; detail: StrongsDetail | null };
+  | { status: 'resolved'; detail: StrongsEntry | null };
 
 /**
  * InterlinearWordTooltip — interactive lexical tooltip over original-language
@@ -67,10 +71,10 @@ export const InterlinearWordTooltip = React.memo(function InterlinearWordTooltip
         dir={isHebrew ? 'rtl' : 'ltr'}
         onClick={handleOpen}
         onFocus={handleOpen}
-        aria-label={`${token.w}, ${token.strongs}${token.gloss ? `, meaning ${token.gloss}` : ''}`}
+        aria-label={`${token.word}, ${token.strongs}${token.gloss ? `, meaning ${token.gloss}` : ''}`}
         className={`${isHebrew ? 'hebrew-text' : 'greek-text'} interlinear-word ${className ?? ''}`.trim()}
       >
-        {token.w}
+        {token.word}
       </button>
       <div
         id={popoverId}
@@ -85,7 +89,7 @@ export const InterlinearWordTooltip = React.memo(function InterlinearWordTooltip
             dir={isHebrew ? 'rtl' : 'ltr'}
             className={`${isHebrew ? 'hebrew-text' : 'greek-text'} original-word-panel__word`}
           >
-            {detail?.lexeme || token.w}
+            {detail?.lexeme || token.word}
           </span>
           <a
             href={`https://bolls.life/dictionary/${isHebrew ? 'BDBT' : 'TGNT'}/${token.strongs.toUpperCase()}`}

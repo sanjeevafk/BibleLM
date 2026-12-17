@@ -6,9 +6,9 @@ import { ParallelVerseGrid } from './ParallelVerseGrid';
 import {
   fetchStudyChapter,
   prefetchAdjacentChapters,
+  type Pericope,
   type StudyChapter,
-  type StudyPericope,
-} from '@/lib/study-api';
+} from '@/lib/study-data';
 import {
   chapterCount,
   findActivePericope,
@@ -120,7 +120,7 @@ export function StudyPane({
     return () => document.removeEventListener('keydown', handleKey);
   }, [onClose]);
 
-  const handleSelectPericope = React.useCallback((p: StudyPericope | null) => {
+  const handleSelectPericope = React.useCallback((p: Pericope | null) => {
     if (!p) {
       onFocusPericope(undefined);
       return;

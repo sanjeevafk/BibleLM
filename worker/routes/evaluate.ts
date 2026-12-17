@@ -1,4 +1,4 @@
-import { retrieveContextForQuery } from '../../lib/retrieval';
+import { retrieveContextForQuery } from '../../lib/retrieval/pipeline';
 import { generateWithFallback } from '../../lib/llm-fallback';
 import { scrubInvalidCitations } from '../lib/citation-scrubber';
 import { normalizeResponseContent, formatDirectScriptureResponse } from '../lib/response-normalizer';
@@ -7,9 +7,9 @@ import { parseChatRequest } from '../lib/validation';
 import { classifyAndRewriteQuery } from '../lib/query-classifier';
 import { classifyAndExpand } from '../../lib/query-utils';
 import { createHash, timingSafeEqual } from 'crypto';
-import { inMemoryRateLimit } from '../../lib/rate-limit-memory';
+import { enforceRateLimit } from '../lib/rate-limit';
 import { getRateLimitKey } from '../lib/ip-utils';
-import type { RateLimitBinding, WorkerEnv } from '../types';
+import type { WorkerEnv } from '../types';
 
 const EVAL_RATE_LIMIT_WINDOW_SECONDS = 60;
 const EVAL_RATE_LIMIT_MAX_REQUESTS = 30;
@@ -23,22 +23,6 @@ function secretsMatch(provided: string, expected: string): boolean {
     return timingSafeEqual(dummy, expectedHash) && false;
   }
   return timingSafeEqual(a, b);
-}
-
-async function checkEvalRateLimit(
-  req: Request,
-  binding?: RateLimitBinding
-): Promise<boolean> {
-  const key = `eval:${getRateLimitKey(req)}`;
-  if (binding) {
-    try {
-      return (await binding.limit({ key })).success;
-    } catch (error) {
-      console.warn('[evaluate] Native rate-limit binding failed; falling back to memory.', error);
-    }
-  }
-  const result = inMemoryRateLimit(key, EVAL_RATE_LIMIT_MAX_REQUESTS, EVAL_RATE_LIMIT_WINDOW_SECONDS * 1000);
-  return result.allowed;
 }
 
 export async function handleEvaluate(req: Request, env?: WorkerEnv) {
@@ -63,7 +47,16 @@ export async function handleEvaluate(req: Request, env?: WorkerEnv) {
     }
   }
 
-  if (!(await checkEvalRateLimit(req, env?.EVALUATE_RATE_LIMIT))) {
+  const allowed = (
+    await enforceRateLimit({
+      binding: env?.EVALUATE_RATE_LIMIT,
+      key: `eval:${getRateLimitKey(req)}`,
+      maxRequests: EVAL_RATE_LIMIT_MAX_REQUESTS,
+      windowMs: EVAL_RATE_LIMIT_WINDOW_SECONDS * 1000,
+      label: 'evaluate',
+    })
+  ).allowed;
+  if (!allowed) {
     return Response.json({ error: 'Rate limit exceeded (30 req/min). Try again in 60s.' }, {
       status: 429,
       headers: { 'Cache-Control': 'no-store' },

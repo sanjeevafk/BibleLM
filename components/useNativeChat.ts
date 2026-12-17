@@ -30,20 +30,10 @@ function updateAssistant(
   return messages.map((message) => (message.id === id ? update(message) : message));
 }
 
-function normalizeIngestedMetadata(raw: ChatMessageMetadata | undefined): ChatMessageMetadata | undefined {
-  if (!raw) return undefined;
-  const response = raw.response ?? raw.metadata?.response;
-  return {
-    ...raw,
-    ...(response ? { response } : {}),
-  };
-}
-
 function hasAssistantContent(message: ChatMessage): boolean {
   if (messageText(message).trim()) return true;
   return Boolean(
     message.metadata?.response?.sections.length ||
-    message.metadata?.metadata?.response?.sections.length ||
     message.metadata?.verses?.some((verse) => verse?.reference && verse?.text)
   );
 }
@@ -132,7 +122,7 @@ export function useNativeChat() {
       }
 
       const type = part.type;
-      const metadata = normalizeIngestedMetadata((part.messageMetadata ?? part.metadata) as ChatMessageMetadata | undefined);
+      const metadata = (part.messageMetadata ?? part.metadata) as ChatMessageMetadata | undefined;
       if (type === 'start') {
         flushPendingDelta();
         const previousId = assistantId.current;

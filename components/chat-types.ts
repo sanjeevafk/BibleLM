@@ -8,8 +8,8 @@ export type ChatMessageMetadata = {
   fallbackUsed?: boolean;
   finalFallback?: boolean;
   phase?: string;
+  translation?: string;
   verses?: VerseContext[];
-  metadata?: { translation?: string; response?: StructuredChatResponse };
   response?: StructuredChatResponse;
 };
 

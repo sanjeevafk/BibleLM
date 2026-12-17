@@ -52,7 +52,7 @@ function renderStructuredOriginalLanguage(entries: StructuredOriginalLanguageEnt
           <div className="original-entry-card__header">
             <OriginalLangBlock
               word={entry.word}
-              translit={entry.transliteration}
+              transliteration={entry.transliteration}
               strongs={entry.strongs}
               gloss={entry.meaning}
             />

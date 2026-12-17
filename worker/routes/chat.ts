@@ -9,11 +9,12 @@
 import { createHash, randomUUID } from 'crypto';
 import type { Ai } from '@cloudflare/workers-types';
 import { buildCacheKey, getCachedResponse, setCachedResponse } from '../../lib/cache';
+import type { ChatTurn } from '../../lib/canon';
 import { generateWithFallback } from '../../lib/llm-fallback';
 import type { VerseContext } from '../../lib/bible-fetch';
 import { ENABLE_RETRIEVAL_DEBUG } from '../../lib/feature-flags';
-import { inMemoryRateLimit } from '../../lib/rate-limit-memory';
-import { retrieveContextForQuery } from '../../lib/retrieval';
+import { enforceRateLimit } from '../lib/rate-limit';
+import { retrieveContextForQuery } from '../../lib/retrieval/pipeline';
 import {
   type StructuredChatResponse,
 } from '../../lib/verse-response';
@@ -69,11 +70,28 @@ type NormalizedChatResponse = {
   content: string;
   modelUsed: string;
   verses: VerseContext[];
-  metadata: {
-    translation: string;
-    response?: StructuredChatResponse;
-  };
+  translation: string;
+  response?: StructuredChatResponse;
 };
+
+function buildStreamMessageMetadata(
+  res: NormalizedChatResponse,
+  partType: string,
+  fallbackUsed: boolean,
+  finalFallback: boolean
+): Record<string, unknown> | undefined {
+  if (partType !== 'start' && partType !== 'finish') return undefined;
+  return {
+    modelUsed: res.modelUsed,
+    fallbackUsed,
+    finalFallback,
+    translation: res.translation,
+    verses: res.verses,
+    ...(res.response ? { response: res.response } : {}),
+    // Lets the UI show active "synthesizing" progress before first text deltas arrive.
+    ...(partType === 'start' ? { phase: 'synthesizing' } : {}),
+  };
+}
 
 type LatencyMetricName =
   | 'cache_lookup_ms'
@@ -103,11 +121,6 @@ type PipelineExecutionResult = {
   fallbackUsed: boolean;
   finalFallback: boolean;
   pipelineMetrics: Partial<LatencyMetrics>;
-};
-
-type ModelHistoryMessage = {
-  role: 'system' | 'assistant' | 'user';
-  content: string;
 };
 
 // ---------------------------------------------------------------------------
@@ -154,7 +167,7 @@ function buildInflightRequestKey(query: string, translation: string, model: stri
   return `${normalizeInflightQuery(query)}\u0000${translation}\u0000${model}`;
 }
 
-function hashModelHistory(modelHistory: ModelHistoryMessage[]): string {
+function hashModelHistory(modelHistory: ChatTurn[]): string {
   return createHash('sha256').update(JSON.stringify(modelHistory)).digest('hex');
 }
 
@@ -162,7 +175,7 @@ function buildInflightRequestKeyWithHistory(
   query: string,
   translation: string,
   model: string,
-  modelHistory: ModelHistoryMessage[]
+  modelHistory: ChatTurn[]
 ): string {
   return `${buildInflightRequestKey(query, translation, model)}\u0000${hashModelHistory(modelHistory)}`;
 }
@@ -249,7 +262,7 @@ async function executeUncachedPipeline(options: {
   query: string;
   intent: QueryIntent;
   requestedTranslation: string;
-  modelHistory: ModelHistoryMessage[];
+  modelHistory: ChatTurn[];
   historyHash?: string;
   requestId: string;
   /** Cloudflare env.AI binding, forwarded for neural re-ranking. */
@@ -351,10 +364,8 @@ async function executeUncachedPipeline(options: {
     content: streamedContent,
     modelUsed: normalizedModelUsed,
     verses: includedVerses,
-    metadata: {
-      translation: options.requestedTranslation,
-      response: buildStructuredResponsePayload(streamedContent, includedVerses, options.requestedTranslation),
-    },
+    translation: options.requestedTranslation,
+    response: buildStructuredResponsePayload(streamedContent, includedVerses, options.requestedTranslation),
   };
   logContextUtilizationDiagnostics(normalizedResponse.content, normalizedResponse.verses, {
     requestId: options.requestId,
@@ -434,40 +445,31 @@ export async function POST(req: Request, env?: WorkerEnv) {
     const rateLimitKey = getRateLimitKey(req);
     const isUnknown = rateLimitKey.endsWith(':unknown');
     const maxForKey = isUnknown ? UNKNOWN_IP_MAX_REQUESTS : RATE_LIMIT_MAX_REQUESTS;
-
-    let bindingEnforced = false;
     const rateLimitBinding = isUnknown ? env?.UNKNOWN_CHAT_RATE_LIMIT : env?.CHAT_RATE_LIMIT;
-    if (rateLimitBinding) {
-      try {
-        const result = await rateLimitBinding.limit({ key: rateLimitKey });
-        bindingEnforced = true;
-        if (!result.success) {
-          statusCode = 429;
-          return new Response(JSON.stringify({
-            error: `Rate limit exceeded (${maxForKey} req/min). Try again in 60s.`,
-          }), { status: statusCode, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
-        }
-      } catch (error) {
-        console.warn('[rate-limit] Native binding failed; falling back to in-memory limit:', error);
-      }
-    }
 
-    if (!bindingEnforced) {
-      const localCount = inMemoryRateLimit(
-        rateLimitKey,
-        maxForKey,
-        RATE_LIMIT_WINDOW_SECONDS * 1000
-      );
-      debugLog(`[in-memory rate limit] count=${localCount.count} for key ${rateLimitKey}`);
-      if (!localCount.allowed) {
-        statusCode = 429;
-        return new Response(JSON.stringify({
-          error: `Rate limit exceeded (${maxForKey} req/min). Try again in 60s.`,
-        }), { status: statusCode, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
-      }
-      if (localCount.count > RATE_LIMIT_WARN_THRESHOLD && localCount.count <= maxForKey) {
-        rateLimitWarning = `Approaching rate limit (${localCount.count}/${maxForKey} req/min)`;
-      }
+    const limitResult = await enforceRateLimit({
+      binding: rateLimitBinding,
+      key: rateLimitKey,
+      maxRequests: maxForKey,
+      windowMs: RATE_LIMIT_WINDOW_SECONDS * 1000,
+      label: 'rate-limit',
+    });
+    if (limitResult.source === 'memory' && limitResult.count !== undefined) {
+      debugLog(`[in-memory rate limit] count=${limitResult.count} for key ${rateLimitKey}`);
+    }
+    if (!limitResult.allowed) {
+      statusCode = 429;
+      return new Response(JSON.stringify({
+        error: `Rate limit exceeded (${maxForKey} req/min). Try again in 60s.`,
+      }), { status: statusCode, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+    }
+    if (
+      limitResult.source === 'memory' &&
+      limitResult.count !== undefined &&
+      limitResult.count > RATE_LIMIT_WARN_THRESHOLD &&
+      limitResult.count <= maxForKey
+    ) {
+      rateLimitWarning = `Approaching rate limit (${limitResult.count}/${maxForKey} req/min)`;
     }
 
     const historyHash = modelHistory.length > 0 ? hashModelHistory(modelHistory) : undefined;
@@ -510,10 +512,8 @@ export async function POST(req: Request, env?: WorkerEnv) {
         content: cachedStreamedContent,
         modelUsed: cachedModelUsed,
         verses: cached.verses || [],
-        metadata: {
-          translation: requestedTranslation,
-          response: buildStructuredResponsePayload(cachedStreamedContent, cached.verses || [], requestedTranslation),
-        },
+        translation: requestedTranslation,
+        response: buildStructuredResponsePayload(cachedStreamedContent, cached.verses || [], requestedTranslation),
       };
       logContextUtilizationDiagnostics(cachedResponse.content, cachedResponse.verses, {
         requestId, modelUsed: cachedResponse.modelUsed, cacheHit: true,
@@ -531,21 +531,8 @@ export async function POST(req: Request, env?: WorkerEnv) {
 
       const response = cachedResult.toUIMessageStreamResponse({
         headers: Object.keys(cachedHeaders).length > 0 ? cachedHeaders : undefined,
-        messageMetadata: ({ part }: { part: { type: string } }) => {
-          if (part.type === 'start' || part.type === 'finish') {
-            return {
-              modelUsed: cachedResponse.modelUsed,
-              fallbackUsed,
-              finalFallback,
-              verses: cachedResponse.verses,
-              metadata: cachedResponse.metadata,
-              // Lets the UI show active "synthesizing" progress as soon as
-              // the stream opens, before the first text deltas arrive.
-              ...(part.type === 'start' ? { phase: 'synthesizing' } : {}),
-            } as unknown as Record<string, unknown>;
-          }
-          return undefined;
-        },
+        messageMetadata: ({ part }: { part: { type: string } }) =>
+          buildStreamMessageMetadata(cachedResponse, part.type, fallbackUsed, finalFallback),
       });
       statusCode = response.status;
       return response;
@@ -594,21 +581,8 @@ export async function POST(req: Request, env?: WorkerEnv) {
         ...(fallbackUsed ? { 'x-model-used': normalizedResponse.modelUsed } : {}),
         ...(rateLimitWarning ? { 'x-rate-limit-warning': rateLimitWarning } : {}),
       },
-      messageMetadata: ({ part }: { part: { type: string } }) => {
-        if (part.type === 'start' || part.type === 'finish') {
-          return {
-            modelUsed: normalizedResponse.modelUsed,
-            fallbackUsed,
-            finalFallback,
-            verses: normalizedResponse.verses,
-            metadata: normalizedResponse.metadata,
-            // Lets the UI show active "synthesizing" progress as soon as
-            // the stream opens, before the first text deltas arrive.
-            ...(part.type === 'start' ? { phase: 'synthesizing' } : {}),
-          } as unknown as Record<string, unknown>;
-        }
-        return undefined;
-      },
+      messageMetadata: ({ part }: { part: { type: string } }) =>
+        buildStreamMessageMetadata(normalizedResponse, part.type, fallbackUsed, finalFallback),
     };
 
     const fallbackResult = await streamTextFromContent(

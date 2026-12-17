@@ -1,16 +1,11 @@
 import React from 'react';
+import {
+  SUPPORTED_TRANSLATION_CODES,
+  TRANSLATION_OPTIONS,
+  type TranslationCode,
+} from '@/lib/canon';
 
-export const TRANSLATION_OPTIONS = [
-  { shortName: 'BSB', name: 'Berean Study Bible' },
-  { shortName: 'KJV', name: 'King James Version' },
-  { shortName: 'WEB', name: 'World English Bible' },
-  { shortName: 'ASV', name: 'American Standard Version' },
-  { shortName: 'NHEB', name: 'New Heart English Bible' },
-] as const;
-
-export type TranslationCode = (typeof TRANSLATION_OPTIONS)[number]['shortName'];
-
-export const SUPPORTED_TRANSLATION_CODES: readonly TranslationCode[] = TRANSLATION_OPTIONS.map((t) => t.shortName);
+export { SUPPORTED_TRANSLATION_CODES, TRANSLATION_OPTIONS, type TranslationCode };
 
 export function TranslationSelect({
   value,

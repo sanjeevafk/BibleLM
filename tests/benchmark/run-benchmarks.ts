@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 
-import { retrieveContextForQuery } from '../../lib/retrieval';
+import { retrieveContextForQuery } from '../../lib/retrieval/pipeline';
 
 type Scenario = {
   id: string;

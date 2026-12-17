@@ -319,7 +319,7 @@ export const Message = React.memo(function Message({
   const messageText = getMessageText(message);
   const metadata = message.metadata as ChatMessageMetadata | undefined;
   const verses = metadata?.verses;
-  const structuredResponse = metadata?.response ?? metadata?.metadata?.response;
+  const structuredResponse = metadata?.response;
 
   React.useEffect(() => {
     return () => {

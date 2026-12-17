@@ -1,29 +1,19 @@
-import { inMemoryRateLimit } from '../../lib/rate-limit-memory';
+import { enforceRateLimit } from '../lib/rate-limit';
 import { getRateLimitKey } from '../lib/ip-utils';
 import type { WorkerEnv } from '../types';
 
 const KEEP_ALIVE_WINDOW_SECONDS = 60;
 const KEEP_ALIVE_MAX_REQUESTS = 120;
 
-async function checkKeepAliveLimit(req: Request, env?: WorkerEnv): Promise<boolean> {
-  const key = `keepalive:${getRateLimitKey(req)}`;
-  if (env?.KEEP_ALIVE_RATE_LIMIT) {
-    try {
-      return (await env.KEEP_ALIVE_RATE_LIMIT.limit({ key })).success;
-    } catch (error) {
-      console.warn('[keep-alive] Native rate-limit binding failed; falling back to memory.', error);
-    }
-  }
-
-  return inMemoryRateLimit(
-    key,
-    KEEP_ALIVE_MAX_REQUESTS,
-    KEEP_ALIVE_WINDOW_SECONDS * 1000
-  ).allowed;
-}
-
 export async function handleKeepAlive(req: Request, env?: WorkerEnv): Promise<Response> {
-  if (!(await checkKeepAliveLimit(req, env))) {
+  const { allowed } = await enforceRateLimit({
+    binding: env?.KEEP_ALIVE_RATE_LIMIT,
+    key: `keepalive:${getRateLimitKey(req)}`,
+    maxRequests: KEEP_ALIVE_MAX_REQUESTS,
+    windowMs: KEEP_ALIVE_WINDOW_SECONDS * 1000,
+    label: 'keep-alive',
+  });
+  if (!allowed) {
     return Response.json({ error: 'Rate limit exceeded' }, {
       status: 429,
       headers: { 'Cache-Control': 'no-store' },

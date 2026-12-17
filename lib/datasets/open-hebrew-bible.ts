@@ -1,5 +1,6 @@
 import path from 'path';
 
+import { isOldTestament, toTitleBookCode } from '../canon';
 import { loadJsonDataset, markDatasetMissing, resolveDatasetPath } from './base';
 import { getDbPool } from '../db';
 
@@ -36,61 +37,10 @@ type LayerName = keyof IndexEntry;
 const INDEX_PATH = resolveDatasetPath('data', 'openhebrewbible-index.json');
 const DATA_DIR = resolveDatasetPath('data', 'openhebrewbible');
 
-const BOOK_CODE_TO_TITLE: Record<string, string> = {
-  GEN: 'Gen',
-  EXO: 'Exo',
-  LEV: 'Lev',
-  NUM: 'Num',
-  DEU: 'Deu',
-  JOS: 'Jos',
-  JDG: 'Jdg',
-  RUT: 'Rut',
-  '1SA': '1Sa',
-  '2SA': '2Sa',
-  '1KI': '1Ki',
-  '2KI': '2Ki',
-  '1CH': '1Ch',
-  '2CH': '2Ch',
-  EZR: 'Ezr',
-  NEH: 'Neh',
-  EST: 'Est',
-  JOB: 'Job',
-  PSA: 'Psa',
-  PRO: 'Pro',
-  ECC: 'Ecc',
-  SNG: 'Sng',
-  ISA: 'Isa',
-  JER: 'Jer',
-  LAM: 'Lam',
-  EZK: 'Ezk',
-  DAN: 'Dan',
-  HOS: 'Hos',
-  JOL: 'Jol',
-  AMO: 'Amo',
-  OBA: 'Oba',
-  JON: 'Jon',
-  MIC: 'Mic',
-  NAM: 'Nam',
-  HAB: 'Hab',
-  ZEP: 'Zep',
-  HAG: 'Hag',
-  ZEC: 'Zec',
-  MAL: 'Mal',
-};
-
-const TITLE_ALIASES: Record<string, string> = Object.fromEntries(
-  Object.entries(BOOK_CODE_TO_TITLE).flatMap(([upper, title]) => [
-    [upper, title],
-    [title.toUpperCase(), title],
-    [title, title],
-  ])
-);
-
 function normalizeBook(input: string): string {
   if (!input) return input;
-  const trimmed = input.replace(/\s+/g, '');
-  const upper = trimmed.toUpperCase();
-  return TITLE_ALIASES[upper] || trimmed;
+  const code = toTitleBookCode(input);
+  return isOldTestament(code) ? code : input.replace(/\s+/g, '');
 }
 
 async function loadOpenHebrewBibleIndex(): Promise<Record<string, IndexEntry> | null> {

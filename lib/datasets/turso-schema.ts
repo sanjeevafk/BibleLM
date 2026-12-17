@@ -41,6 +41,8 @@ export function clearTursoSchemaCache(): void {
   memoryCache.clear();
 }
 
+import type { StrongsEntry } from '../canon';
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
@@ -150,16 +152,11 @@ export function decodeTskRefs(raw: unknown): TskRefRow[] | null {
   return out;
 }
 
-export type StrongsRow = {
-  lexeme?: string;
-  transliteration?: string;
-  pronunciation?: string;
-  short_definition?: string;
-};
+export type StrongsRow = StrongsEntry;
 
-export function decodeStrongsRow(raw: unknown): StrongsRow | null {
+export function decodeStrongsRow(raw: unknown): StrongsEntry | null {
   if (!isRecord(raw)) return null;
-  const row: StrongsRow = {};
+  const row: StrongsEntry = {};
   const lexeme = asOptionalString(raw.lexeme);
   if (lexeme) row.lexeme = lexeme;
   const transliteration = asOptionalString(raw.transliteration);

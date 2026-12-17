@@ -1,20 +1,11 @@
 import rawPericopes from '../../data/pericopes.json';
+import type { Pericope } from '../canon';
 
-export interface PericopeItem {
-  id: string;
-  title: string;
-  book: string;
-  chapter: number;
-  startVerse: number;
-  endVerse: number;
-  reference: string;
-  aliases: string[];
-  category: 'parable' | 'discourse' | 'narrative' | 'prophecy' | 'hymn' | 'law' | 'epistle';
-}
+export type PericopeItem = Pericope;
 
-const pericopesList: PericopeItem[] = Array.isArray(rawPericopes)
-  ? (rawPericopes as PericopeItem[])
-  : ((rawPericopes as any)?.default ?? []);
+const pericopesList: Pericope[] = Array.isArray(rawPericopes)
+  ? (rawPericopes as Pericope[])
+  : ((rawPericopes as { default?: Pericope[] })?.default ?? []);
 
 const NON_ALNUM_SPACE_RE = /[^a-z0-9\s]/g;
 const WS_COLLAPSE_RE = /\s+/g;
@@ -31,13 +22,13 @@ function normalizeQuery(text: string): string {
 }
 
 type PreparedPericope = {
-  item: PericopeItem;
+  item: Pericope;
   candidates: Array<{ norm: string; words: string[] }>;
 };
 
 const preparedPericopes: PreparedPericope[] = pericopesList.map((item) => ({
   item,
-  candidates: [item.title, ...item.aliases]
+  candidates: [item.title, ...(item.aliases ?? [])]
     .map((cand) => normalizeQuery(cand))
     .filter(Boolean)
     .map((norm) => ({
@@ -46,7 +37,7 @@ const preparedPericopes: PreparedPericope[] = pericopesList.map((item) => ({
     })),
 }));
 
-const pericopesByChapter = new Map<string, PericopeItem[]>();
+const pericopesByChapter = new Map<string, Pericope[]>();
 for (const item of pericopesList) {
   const key = `${item.book.toUpperCase()}:${item.chapter}`;
   const list = pericopesByChapter.get(key) ?? [];
@@ -59,7 +50,7 @@ const VERSE_REF_PARSE_RE = /^([1-3]?[A-Z]{2,3})\s+(\d+):(\d+)/i;
 /**
  * O(1)-chapter lookup for finding the pericope containing a canonical verse reference.
  */
-export function findPericopeForReference(reference: string): PericopeItem | null {
+export function findPericopeForReference(reference: string): Pericope | null {
   const match = reference.trim().match(VERSE_REF_PARSE_RE);
   if (!match) return null;
   const book = match[1].toUpperCase();
@@ -73,14 +64,14 @@ export function findPericopeForReference(reference: string): PericopeItem | null
 /**
  * Searches in-memory pericope catalog for matching biblical narratives, parables, and discourses.
  */
-export function matchPericopes(query: string): PericopeItem[] {
+export function matchPericopes(query: string): Pericope[] {
   if (preparedPericopes.length === 0) return [];
 
   const normQuery = normalizeQuery(query);
   if (!normQuery) return [];
 
   const queryWords = new Set(normQuery.split(' '));
-  const matches: Array<{ item: PericopeItem; score: number }> = [];
+  const matches: Array<{ item: Pericope; score: number }> = [];
 
   for (const { item, candidates } of preparedPericopes) {
     let highestScore = 0;

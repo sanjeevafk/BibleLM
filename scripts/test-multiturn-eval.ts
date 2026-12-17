@@ -1,4 +1,4 @@
-import { retrieveContextForQuery } from '../lib/retrieval';
+import { retrieveContextForQuery } from '../lib/retrieval/pipeline';
 import { buildContextPrompt } from '../lib/prompts';
 import { classifyAndRewriteQuery } from '../worker/lib/query-classifier';
 import { generateText } from 'ai';

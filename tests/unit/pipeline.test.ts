@@ -13,12 +13,7 @@ import {
   detectMatchedTopics,
   isLowRetrievalConfidence,
   clearTopicEmbeddingCache,
-} from '@/lib/retrieval/semantic-gate';
-
-// Mock embedQuery so no real embedding model is called.
-vi.mock('@/lib/retrieval/semantic', () => ({
-  embedQuery: vi.fn().mockResolvedValue(null),
-}));
+} from '@/lib/retrieval/semantic';
 
 const MOCK_TOPICS = [
   { id: 'salvation', label: 'Salvation', synonyms: ['saved', 'redemption', 'grace'] },
@@ -57,21 +52,23 @@ describe('detectMatchedTopics', () => {
     expect(result.size).toBeLessThanOrEqual(3);
   });
 
-  it('resets topicEmbeddingCachePromise on embedQuery failure, allowing retries', async () => {
-    const { embedQuery } = await import('@/lib/retrieval/semantic');
-    
-    // 1. Force the first embedding call to fail
-    (embedQuery as any).mockRejectedValueOnce(new Error('API quota exceeded'));
-    
-    // First attempt should reject (use a query that avoids early lexical match)
-    await expect(detectMatchedTopics('unknownword', MOCK_TOPICS)).rejects.toThrow('API quota exceeded');
+  it('does not poison topicEmbeddingCachePromise when embedQuery fails, allowing retries', async () => {
+    const unitVec = [1, ...new Array(383).fill(0)];
+    const runMock = vi
+      .fn()
+      // First query embedding succeeds so Stage 2 attempts topic embedding, then topic embedding fails
+      .mockResolvedValueOnce({ data: [unitVec] })
+      .mockRejectedValue(new Error('API quota exceeded'));
 
-    // 2. Setup the next call to succeed
-    (embedQuery as any).mockResolvedValueOnce([0.1, 0.2, 0.3]);
-    
-    // Second attempt should re-initialize the cache and succeed without throwing
-    const result = await detectMatchedTopics('unknownword', MOCK_TOPICS);
-    expect(result).toBeInstanceOf(Set);
+    const first = await detectMatchedTopics('unknownword', MOCK_TOPICS, { run: runMock });
+    expect(first.size).toBe(0);
+
+    // Second attempt with healthy Workers AI binding retries topic embedding cleanly
+    const healthyRun = vi.fn().mockResolvedValue({ data: [unitVec] });
+    const second = await detectMatchedTopics('unknownword', MOCK_TOPICS, { run: healthyRun });
+    expect(second).toBeInstanceOf(Set);
+    expect(second.size).toBeGreaterThan(0);
+    expect(healthyRun).toHaveBeenCalled();
   });
 });
 

@@ -49,7 +49,7 @@ import {
 import { enrichOriginalLanguages } from './enrichment';
 import { matchPericopes, expandPericopeVerseIds } from './pericopes';
 import { TSK_CONFIG } from './types';
-import { detectMatchedTopics, isLowRetrievalConfidence } from './semantic-gate';
+import { detectMatchedTopics, isLowRetrievalConfidence } from './semantic';
 
 const DEEP_MORPHOLOGY_QUERY_REGEX =
   /\b(hebrew|greek|aramaic|strong'?s?|morpholog|lemma|root\s*word|etymolog|original\s*(language|text|word)|interlinear|lexic|word\s*study|literal\s*meaning|translation\s*nuance)\b/i;
