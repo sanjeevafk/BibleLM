@@ -9,13 +9,6 @@ import { decodeMorph } from '@/lib/morph-utils';
 import { applyTopicGuards } from '@/lib/retrieval/topic-guards';
 import { MessageContent } from '@/components/MessageContent';
 import { normalizeTranslation } from '@/worker/lib/validation';
-import {
-  initRustEngine,
-  resetRustEngineForTesting,
-  rustScrubCitations,
-  rustFuseRrf,
-  rustEnrichVerse,
-} from '@/lib/rust-bridge';
 import type { VerseContext } from '@/lib/bible-fetch';
 
 describe('Audit Regression Suite', () => {
@@ -111,6 +104,7 @@ describe('Audit Regression Suite', () => {
 
     it('keeps "See John 3:16" valid and strips [jhn 3:16] when whitelist is empty', () => {
       expect(scrubInvalidCitations('See John 3:16.', [verse('JHN 3:16')])).toBe('See John 3:16.');
+      expect(scrubInvalidCitations('Read Song of Songs 1:1.', [verse('SNG 1:1')])).toBe('Read Song of Songs 1:1.');
       expect(scrubInvalidCitations('Claim [jhn 3:16].', [])).not.toContain('jhn 3:16');
     });
   });
@@ -145,24 +139,6 @@ describe('Audit Regression Suite', () => {
       expect(html).toContain('<blockquote>');
       expect(html).toContain('Quoted verse line');
       expect(html).toContain('<ul><li>Bullet item one</li></ul>');
-    });
-  });
-
-  describe('Rust WASM bridge parity and fixes', () => {
-    it('handles Song of Songs citations, boundary scrubbing, union RRF, and compound-book enrichment', async () => {
-      resetRustEngineForTesting();
-      await initRustEngine();
-
-      expect(rustScrubCitations('Read Song of Songs 1:1.', ['SNG 1:1'])).toContain('Song of Songs 1:1');
-      const boundary = rustScrubCitations('Compare GEN 1:10 with GEN 1:1.', ['GEN 1:10']);
-      expect(boundary).toContain('GEN 1:10');
-      expect(boundary).not.toContain('GEN 1:1.');
-
-      const fused = rustFuseRrf(['GEN 1:1'], ['JHN 3:16'], 60);
-      expect(fused.map((r) => r.verseId)).toEqual(expect.arrayContaining(['GEN 1:1', 'JHN 3:16']));
-
-      const enriched = await rustEnrichVerse('1 John 3:16');
-      expect(enriched).not.toBeNull();
     });
   });
 });

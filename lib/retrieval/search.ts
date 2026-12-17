@@ -24,7 +24,20 @@ import { expandTheologicalQuery } from './synonyms';
 import { searchSemanticCandidates } from './semantic';
 import type { WorkersAiBinding } from './reranker';
 import { tokenizeFallbackQuery } from './verse-utils';
-import { rustSearch } from '../rust-bridge';
+import { searchTursoFts } from './turso-fts';
+
+async function searchLexical(query: string, topK: number): Promise<VerseResult[]> {
+  try {
+    const ftsHits = await searchTursoFts(query, topK);
+    if (ftsHits && ftsHits.length > 0) {
+      return ftsHits;
+    }
+  } catch (err) {
+    console.warn('[retrieval] Turso FTS search failed, falling back to local BM25:', err);
+  }
+  const engine = await getBM25Engine();
+  return engine.search(query, topK).map((h) => ({ verseId: h.doc.id, score: h.score }));
+}
 
 let bm25Engine: BM25Engine | null = null;
 let bm25EnginePromise: Promise<BM25Engine> | null = null;
@@ -291,10 +304,7 @@ export async function hybridSearch(
     queryWordCount >= WORD_COUNT_GATE &&
     typeof options?.aiBinding?.run === 'function';
 
-  const bm25Promise = rustSearch(expandedQuery, RETRIEVAL_CONFIG.bm25.candidateLimit).then((hits) =>
-    hits.map((h) => ({ doc: { id: h.verseId, text: '' }, score: h.score }))
-  );
-  const bm25Hits = await bm25Promise;
+  const bm25Hits = await searchLexical(expandedQuery, RETRIEVAL_CONFIG.bm25.candidateLimit);
 
   if (bm25Hits.length === 0 && !semanticEligible) {
     if (debugState) {
@@ -310,7 +320,7 @@ export async function hybridSearch(
   const scoreDiff = maxScore - minScore;
 
   const scored: RankedVerse[] = bm25Hits.map((hit, index) => ({
-    verseId: hit.doc.id,
+    verseId: hit.verseId,
     score: scoreDiff > 0 ? ((hit.score ?? 0) - minScore) / scoreDiff : (bm25Hits.length >= 3 ? 1 : 0.5),
     rankLexical: index + 1,
   }));

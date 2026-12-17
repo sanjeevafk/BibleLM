@@ -19,7 +19,7 @@ import {
 } from '../../lib/verse-response';
 
 import { getRateLimitKey } from '../lib/ip-utils';
-import { rustScrubCitations as scrubInvalidCitations } from '../../lib/rust-bridge';
+import { scrubInvalidCitations } from '../lib/citation-scrubber';
 import {
   normalizeResponseContent,
   buildStructuredResponsePayload,

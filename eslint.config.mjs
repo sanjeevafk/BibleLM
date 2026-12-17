@@ -20,7 +20,6 @@ export default tseslint.config(
       "dist/**",
       "node_modules/**",
       "coverage/**",
-      "rust/**",
       "data/**"
     ]
   }

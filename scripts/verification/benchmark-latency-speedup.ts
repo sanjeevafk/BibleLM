@@ -11,7 +11,7 @@
 import { performance } from 'perf_hooks';
 import { retrieveContextForQuery } from '../../lib/retrieval/pipeline';
 import { formatDirectScriptureResponse, normalizeResponseContent } from '../../worker/lib/response-normalizer';
-import { rustScrubCitations as scrubInvalidCitations } from '../../lib/rust-bridge';
+import { scrubInvalidCitations } from '../../worker/lib/citation-scrubber';
 import { buildCacheKey } from '../../lib/cache';
 import { classifyAndExpand } from '../../lib/query-utils';
 

@@ -1,6 +1,6 @@
 import { retrieveContextForQuery } from '../../lib/retrieval';
 import { generateWithFallback } from '../../lib/llm-fallback';
-import { rustScrubCitations as scrubInvalidCitations } from '../../lib/rust-bridge';
+import { scrubInvalidCitations } from '../lib/citation-scrubber';
 import { normalizeResponseContent, formatDirectScriptureResponse } from '../lib/response-normalizer';
 import { buildRetrievalPrompt, appendConversationHistory } from '../lib/prompt-builder';
 import { parseChatRequest } from '../lib/validation';

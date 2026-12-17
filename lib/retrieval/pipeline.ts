@@ -28,7 +28,7 @@ import { shouldRerank, rerankCandidates, RERANK_MAX_CANDIDATES } from './reranke
 import type { WorkersAiBinding } from './reranker';
 import { cloneVerses, normalizeVerses, dedupeByVerseId, escapeLikePattern, parseReferenceKey } from './verse-utils';
 import { applyTopicGuards, applyCuratedTopicalLists } from './topic-guards';
-import { rustGraphExpand as graphRagExpand } from '../rust-bridge';
+import { graphRagExpand } from './graph-rag';
 import {
   hybridSearch,
   clampTopK,
