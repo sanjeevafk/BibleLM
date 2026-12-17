@@ -29,6 +29,7 @@ import {
   streamTextFromContent,
 } from '../lib/response-normalizer';
 import { parseChatRequest } from '../lib/validation';
+import { containsSystemPromptDisclosure, guardPromptDisclosure } from '../lib/prompt-leak-guard';
 import { buildRetrievalPrompt, appendConversationHistory } from '../lib/prompt-builder';
 import { classifyAndRewriteQuery } from '../lib/query-classifier';
 import { classifyAndExpand, type QueryIntent } from '../../lib/query-utils';
@@ -360,12 +361,19 @@ async function executeUncachedPipeline(options: {
     normalizeResponseContent(rawContent, includedVerses),
     includedVerses
   );
+  const guardedContent = guardPromptDisclosure(streamedContent);
+  if (guardedContent.blocked) {
+    console.warn(`[guard] Blocked system-prompt disclosure requestId=${options.requestId}`);
+    // Preferred chunks are raw model output; discard them so the streamed
+    // text comes from the guarded refusal content instead.
+    preferredChunks = undefined;
+  }
   const normalizedResponse: NormalizedChatResponse = {
-    content: streamedContent,
+    content: guardedContent.content,
     modelUsed: normalizedModelUsed,
     verses: includedVerses,
     translation: options.requestedTranslation,
-    response: buildStructuredResponsePayload(streamedContent, includedVerses, options.requestedTranslation),
+    response: buildStructuredResponsePayload(guardedContent.content, includedVerses, options.requestedTranslation),
   };
   logContextUtilizationDiagnostics(normalizedResponse.content, normalizedResponse.verses, {
     requestId: options.requestId,
@@ -375,6 +383,7 @@ async function executeUncachedPipeline(options: {
   pipelineMetrics.post_normalize_ms = roundLatencyMs(performance.now() - postNormalizeStartedAt);
 
   if (
+    !guardedContent.blocked &&
     !fallbackUsed &&
     normalizedResponse.modelUsed !== 'context-only' &&
     includedVerses.length > 0 &&
@@ -489,6 +498,7 @@ export async function POST(req: Request, env?: WorkerEnv) {
       cached?.response &&
       (/No supporting passages found/i.test(cached.response) ||
         cached.modelUsed === 'context-only' ||
+        containsSystemPromptDisclosure(cached.response) ||
         cached.response.startsWith('[Note: Direct Scripture text is shown below'))
     ) {
       cached = null;
@@ -502,10 +512,10 @@ export async function POST(req: Request, env?: WorkerEnv) {
       const fallbackUsed = cachedModelUsed === 'context-only';
       const finalFallback = cachedModelUsed === 'context-only';
       const postNormalizeStartedAt = performance.now();
-      const cachedStreamedContent = scrubInvalidCitations(
+      const cachedStreamedContent = guardPromptDisclosure(scrubInvalidCitations(
         normalizeResponseContent(cached.response, cached.verses || []),
         cached.verses || []
-      );
+      )).content;
       setLatencyMetric(latencyMetrics, 'post_normalize_ms', performance.now() - postNormalizeStartedAt);
       const cachedResponse: NormalizedChatResponse = {
         content: cachedStreamedContent,

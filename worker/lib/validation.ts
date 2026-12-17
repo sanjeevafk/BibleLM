@@ -126,6 +126,12 @@ export function parseChatRequest(
   let modelHistory = lastUserIndex > 0
     ? normalizedMessages.slice(0, lastUserIndex).filter((m) => m.role !== 'system')
     : [];
+  // Valid conversation history starts with a user turn. Drop leading
+  // assistant turns from malformed client histories; assistant-leading
+  // history primes the model to continue as the assistant and was used to
+  // elicit system-prompt disclosure.
+  const firstHistoryUserIndex = modelHistory.findIndex((m) => m.role === 'user');
+  modelHistory = firstHistoryUserIndex === -1 ? [] : modelHistory.slice(firstHistoryUserIndex);
 
   // Bound history: keep most recent messages and enforce total char budget.
   if (modelHistory.length > MAX_HISTORY_MESSAGES) {
