@@ -312,6 +312,8 @@ async function prepareUncachedPipeline(options: {
   requestId: string;
   /** Cloudflare env.AI binding, forwarded for neural re-ranking. */
   aiBinding?: Ai;
+  metaApiKey?: string;
+  preferMeta?: boolean;
 }): Promise<PreparedPipelineContext> {
   const pipelineMetrics: Partial<LatencyMetrics> = {};
   const retrieveStartedAt = performance.now();
@@ -323,6 +325,8 @@ async function prepareUncachedPipeline(options: {
     history: options.modelHistory,
     requestId: options.requestId,
     aiBinding: options.aiBinding,
+    metaApiKey: options.metaApiKey,
+    preferMeta: options.preferMeta,
     onMetric: (metric, durationMs) => {
       pipelineMetrics[metric] = roundLatencyMs((pipelineMetrics[metric] || 0) + durationMs);
     },
@@ -426,6 +430,8 @@ function streamUncachedLlmResponse(options: {
   latencyMetrics: LatencyMetrics;
   rateLimitWarning: string | null;
   aiBinding?: Ai;
+  metaApiKey?: string;
+  preferMeta?: boolean;
   resolveInflight: (result: PipelineExecutionResult) => void;
   rejectInflight: (reason?: unknown) => void;
 }): Response {
@@ -440,6 +446,8 @@ function streamUncachedLlmResponse(options: {
     latencyMetrics,
     rateLimitWarning,
     aiBinding,
+    metaApiKey,
+    preferMeta,
     resolveInflight,
     rejectInflight,
   } = options;
@@ -536,6 +544,8 @@ function streamUncachedLlmResponse(options: {
             maxTokens: 1200,
             temperature: 0.1,
             aiBinding,
+            metaApiKey,
+            preferMeta,
             abortSignal: streamAbortController.signal,
             onTiming: (durationMs) => {
               setLatencyMetric(latencyMetrics, 'llm_ms', durationMs);
@@ -893,6 +903,7 @@ export async function POST(req: Request, env?: WorkerEnv) {
       if (typeof inflightTimer.unref === 'function') inflightTimer.unref();
     }
 
+    const preferMeta = (env?.PREFER_META_LLM || process.env.PREFER_META_LLM) === '1';
     let prepared: PreparedPipelineContext;
     try {
       prepared = await prepareUncachedPipeline({
@@ -902,6 +913,8 @@ export async function POST(req: Request, env?: WorkerEnv) {
         modelHistory,
         requestId,
         aiBinding: env?.AI,
+        metaApiKey: env?.MODEL_API_KEY,
+        preferMeta,
       });
     } catch (prepErr) {
       rejectInflight(prepErr);
@@ -955,6 +968,8 @@ export async function POST(req: Request, env?: WorkerEnv) {
       latencyMetrics,
       rateLimitWarning,
       aiBinding: env?.AI,
+      metaApiKey: env?.MODEL_API_KEY,
+      preferMeta,
       resolveInflight,
       rejectInflight,
     });

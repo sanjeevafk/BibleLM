@@ -133,7 +133,7 @@ def call_evaluate(
     base_url: str,
     secret: str,
     translation: str,
-    retries: int = 3,
+    retries: int = 5,
 ) -> dict | None:
     """Calls /api/evaluate and returns the JSON response."""
     messages = []
@@ -157,7 +157,7 @@ def call_evaluate(
             if resp.status_code == 200:
                 return resp.json()
             elif resp.status_code == 429:
-                wait = 2 ** attempt
+                wait = max(15, 2 ** attempt)
                 print(f"  [rate-limit] {item['id']} — waiting {wait}s before retry {attempt}/{retries}")
                 time.sleep(wait)
             else:
@@ -339,22 +339,73 @@ def get_ragas_judge(provider: str, model_name: str):
         )
         ragas_llm = LangchainLLMWrapper(chat_llm)
     elif provider == "meta":
-        from langchain_openai import ChatOpenAI
+        import time
+        import asyncio
+        from ragas.llms import BaseRagasLLM
+        from langchain_core.outputs import LLMResult, Generation
+
         meta_api_key = os.getenv("MODEL_API_KEY")
         if not meta_api_key:
             raise ValueError("MODEL_API_KEY environment variable is missing for Meta judge.")
         model = model_name or "muse-ember-1.0"
         print(f"  [ragas] Using Meta Responses Judge: {model}")
-        chat_llm = ChatOpenAI(
-            base_url="https://api.meta.ai/v1",
-            api_key=meta_api_key,
-            model=model,
-            temperature=0.0,
-            max_tokens=4096,
-            timeout=60,
-            use_responses_api=True,
-        )
-        ragas_llm = LangchainLLMWrapper(chat_llm)
+
+        class MetaResponsesRagasLLM(BaseRagasLLM):
+            def __init__(self, api_key: str, target_model: str):
+                super().__init__()
+                self.api_key = api_key
+                self.model = target_model
+
+            def _call_once(self, text_prompt: str, temperature: float = 0.0) -> str:
+                headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
+                payload = {
+                    "model": self.model,
+                    "input": text_prompt,
+                    "stream": False,
+                    "reasoning": {"effort": "low"},
+                    "temperature": temperature,
+                    "max_output_tokens": 4096,
+                }
+                for attempt in range(1, 4):
+                    try:
+                        res = requests.post("https://api.meta.ai/v1/responses", headers=headers, json=payload, timeout=60)
+                        if res.status_code == 200:
+                            body = res.json()
+                            parts = [
+                                part.get("text", "")
+                                for item in body.get("output", [])
+                                if item.get("type") == "message"
+                                for part in item.get("content", [])
+                                if part.get("type") == "output_text"
+                            ]
+                            return "".join(parts)
+                        if res.status_code == 429:
+                            time.sleep(2 ** attempt)
+                            continue
+                    except Exception:
+                        if attempt == 3:
+                            raise
+                        time.sleep(2 ** attempt)
+                raise RuntimeError("Meta Responses API failed after retries")
+
+            def generate_text(self, prompt, n=1, temperature=0.0, stop=None, callbacks=None) -> LLMResult:
+                text_prompt = prompt.to_string() if hasattr(prompt, "to_string") else str(prompt)
+                temp = 0.0 if temperature is None else float(temperature)
+                gens = [Generation(text=self._call_once(text_prompt, temp)) for _ in range(max(1, n))]
+                return LLMResult(generations=[gens])
+
+            async def agenerate_text(self, prompt, n=1, temperature=0.0, stop=None, callbacks=None) -> LLMResult:
+                text_prompt = prompt.to_string() if hasattr(prompt, "to_string") else str(prompt)
+                temp = 0.0 if temperature is None else float(temperature)
+                texts = await asyncio.gather(
+                    *[asyncio.to_thread(self._call_once, text_prompt, temp) for _ in range(max(1, n))]
+                )
+                return LLMResult(generations=[[Generation(text=t) for t in texts]])
+
+            def is_finished(self, response: LLMResult) -> bool:
+                return True
+
+        ragas_llm = MetaResponsesRagasLLM(meta_api_key, model)
     elif provider == "openai":
         from langchain_openai import ChatOpenAI
         openai_api_key = os.getenv("OPENAI_API_KEY")
@@ -369,14 +420,39 @@ def get_ragas_judge(provider: str, model_name: str):
 
     # Local, free embeddings for RAGAS metrics that require embeddings (e.g. answer_relevancy)
     try:
-        from langchain_community.embeddings import FastEmbedEmbeddings
-        embeddings = LangchainEmbeddingsWrapper(FastEmbedEmbeddings())
+        import asyncio
+        from fastembed import TextEmbedding
+        from ragas.embeddings import BaseRagasEmbeddings
+
+        class LocalFastEmbedRagasEmbeddings(BaseRagasEmbeddings):
+            def __init__(self, embed_model_name: str = "BAAI/bge-small-en-v1.5"):
+                super().__init__()
+                self.model = embed_model_name
+                self._embedder = TextEmbedding(model_name=embed_model_name)
+
+            def embed_query(self, text: str) -> list[float]:
+                return next(iter(self._embedder.embed([text]))).tolist()
+
+            def embed_documents(self, texts: list[str]) -> list[list[float]]:
+                return [v.tolist() for v in self._embedder.embed(texts)]
+
+            async def aembed_query(self, text: str) -> list[float]:
+                return await asyncio.to_thread(self.embed_query, text)
+
+            async def aembed_documents(self, texts: list[str]) -> list[list[float]]:
+                return await asyncio.to_thread(self.embed_documents, texts)
+
+        embeddings = LocalFastEmbedRagasEmbeddings()
     except Exception:
         try:
-            from langchain_community.embeddings import HuggingFaceEmbeddings
-            embeddings = LangchainEmbeddingsWrapper(HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2"))
+            from langchain_community.embeddings import FastEmbedEmbeddings
+            embeddings = LangchainEmbeddingsWrapper(FastEmbedEmbeddings())
         except Exception:
-            embeddings = None
+            try:
+                from langchain_community.embeddings import HuggingFaceEmbeddings
+                embeddings = LangchainEmbeddingsWrapper(HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2"))
+            except Exception:
+                embeddings = None
 
     return ragas_llm, embeddings
 
@@ -453,7 +529,7 @@ def get_deepeval_judge(provider: str, model_name: str):
     """Returns a DeepEvalBaseLLM instance powered by Groq or OpenAI."""
     from deepeval.models.base_model import DeepEvalBaseLLM
 
-    if provider in ("orcarouter", "nvidia", "groq"):
+    if provider in ("meta", "orcarouter", "nvidia", "groq"):
         import re, json, asyncio, requests, time
         from langchain_openai import ChatOpenAI
 
@@ -583,23 +659,6 @@ def get_deepeval_judge(provider: str, model_name: str):
 
         return CustomLLMJudge()
 
-    elif provider == "meta":
-        from langchain_openai import ChatOpenAI
-        meta_api_key = os.getenv("MODEL_API_KEY")
-        if not meta_api_key:
-            raise ValueError("MODEL_API_KEY environment variable is missing for Meta judge.")
-        model = model_name or "muse-ember-1.0"
-        print(f"  [ragas] Using Meta Responses Judge: {model}")
-        chat_llm = ChatOpenAI(
-            base_url="https://api.meta.ai/v1",
-            api_key=meta_api_key,
-            model=model,
-            temperature=0.0,
-            max_tokens=4096,
-            timeout=60,
-            use_responses_api=True,
-        )
-        ragas_llm = LangchainLLMWrapper(chat_llm)
     elif provider == "openai":
         from langchain_openai import ChatOpenAI
         openai_api_key = os.getenv("OPENAI_API_KEY")

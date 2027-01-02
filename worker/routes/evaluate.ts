@@ -85,6 +85,7 @@ export async function handleEvaluate(req: Request, env?: WorkerEnv) {
 
     const { query, requestedTranslation, modelHistory } = parsed.value;
 
+    const preferMeta = (env?.PREFER_META_LLM || process.env.PREFER_META_LLM) === '1';
     const hasHistory = modelHistory && modelHistory.length > 0;
     const { verses, allowGeneralKnowledge } = await resolveTurnRetrieval({
       query,
@@ -92,6 +93,8 @@ export async function handleEvaluate(req: Request, env?: WorkerEnv) {
       history: modelHistory,
       requestId: crypto.randomUUID(),
       aiBinding: env?.AI,
+      metaApiKey: env?.MODEL_API_KEY,
+      preferMeta,
     });
 
     const { intent } = classifyAndExpand(query);
@@ -117,6 +120,8 @@ export async function handleEvaluate(req: Request, env?: WorkerEnv) {
         maxTokens: 900,
         temperature: 0.1,
         aiBinding: env?.AI,
+        metaApiKey: env?.MODEL_API_KEY,
+        preferMeta,
       });
 
       answer = scrubInvalidCitations(

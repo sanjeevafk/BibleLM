@@ -256,6 +256,8 @@ export async function resolveTurnRetrieval(options: {
   history: ChatTurn[];
   requestId: string;
   aiBinding?: unknown;
+  metaApiKey?: string;
+  preferMeta?: boolean;
   onMetric?: (
     metric: 'embed_ms' | 'vector_ms' | 'fetch_verses_db_ms' | 'fetch_verses_api_ms' | 'enrich_ms',
     durationMs: number
@@ -273,7 +275,10 @@ export async function resolveTurnRetrieval(options: {
     return { verses, allowGeneralKnowledge: false };
   }
 
-  const classification = await classifyAndRewriteQuery(options.query, options.history).catch((err) => {
+  const classification = await classifyAndRewriteQuery(options.query, options.history, {
+    metaApiKey: options.metaApiKey,
+    preferMeta: options.preferMeta,
+  }).catch((err) => {
     console.warn('Failed to classify query, falling back to original query.', err);
     return { category: 'BIBLICAL' as const, searchQuery: options.query };
   });

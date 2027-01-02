@@ -10,6 +10,7 @@ export type WorkerEnv = {
   NODE_ENV?: string;
   GROQ_API_KEY?: string;
   MODEL_API_KEY?: string;
+  PREFER_META_LLM?: string;
   GROQ_PRIMARY_MODEL?: string;
   GROQ_SECONDARY_MODEL?: string;
   TURSO_DATABASE_URL?: string;

@@ -13,6 +13,7 @@
       "the good samaritan",
       "who is my neighbor samaritan"
     ],
+    "summary": "Story Jesus tells a lawyer about an outsider Samaritan who helps a wounded traveler attacked by robbers after religious leaders pass by.",
     "category": "parable"
   },
   {
@@ -214,6 +215,7 @@
       "blessed are the poor in spirit",
       "sermon on the mount blessings"
     ],
+    "summary": "Opening blessing section of the Sermon on the Mount where Jesus describes the blessed people of God's kingdom.",
     "category": "discourse"
   },
   {
@@ -483,6 +485,7 @@
       "full armor of god",
       "shield of faith belt of truth helmet of salvation"
     ],
+    "summary": "Paul describes spiritual warfare protection using the complete armor of God: belt of truth, breastplate of righteousness, shield of faith, helmet of salvation, sword of the Spirit.",
     "category": "epistle"
   },
   {
@@ -530,6 +533,7 @@
       "by faith abraham by faith moses",
       "faith is confidence in what we hope for"
     ],
+    "summary": "Chapter defining faith at its beginning and cataloging faithful Old Testament witnesses from Abel and Abraham to Moses.",
     "category": "epistle"
   },
   {
@@ -706,5 +710,196 @@
       "charm is deceptive beauty is fleeting"
     ],
     "category": "hymn"
+  },
+  {
+    "id": "upper-room-farewell",
+    "title": "The Upper Room Farewell Discourse (John 14)",
+    "book": "JHN",
+    "chapter": 14,
+    "startVerse": 1,
+    "endVerse": 31,
+    "reference": "JHN 14:1-31",
+    "aliases": [
+      "upper room teaching",
+      "upper room discourse",
+      "let not your hearts be troubled",
+      "i am the way the truth and the life",
+      "helper holy spirit departure"
+    ],
+    "summary": "Upper Room teaching in which Jesus prepares his disciples for his departure and promises the Helper, the Holy Spirit.",
+    "category": "discourse"
+  },
+  {
+    "id": "johannine-prologue",
+    "title": "Prologue of John: The Word Made Flesh (John 1)",
+    "book": "JHN",
+    "chapter": 1,
+    "startVerse": 1,
+    "endVerse": 18,
+    "reference": "JHN 1:1-18",
+    "aliases": [
+      "in the beginning was the word",
+      "word became flesh",
+      "logos prologue of john"
+    ],
+    "summary": "Opening claim about the Word in John's Gospel, the eternal Logos with God, creator of all things, becoming flesh.",
+    "category": "narrative"
+  },
+  {
+    "id": "jesus-nicodemus-love",
+    "title": "God So Loved the World (John 3:1-21)",
+    "book": "JHN",
+    "chapter": 3,
+    "startVerse": 1,
+    "endVerse": 21,
+    "reference": "JHN 3:1-21",
+    "aliases": [
+      "for god so loved the world",
+      "nicodemus born again",
+      "john 3 16"
+    ],
+    "summary": "Jesus teaches Nicodemus about new birth and God's love for the world in giving His Son for eternal life.",
+    "category": "discourse"
+  },
+  {
+    "id": "parable-persistent-widow",
+    "title": "The Parable of the Persistent Widow",
+    "book": "LUK",
+    "chapter": 18,
+    "startVerse": 1,
+    "endVerse": 8,
+    "reference": "LUK 18:1-8",
+    "aliases": [
+      "persistent widow",
+      "pray always and not lose heart",
+      "unjust judge prayer"
+    ],
+    "summary": "Jesus teaches persistence in prayer through the parable of a widow appealing continually to an unjust judge.",
+    "category": "parable"
+  },
+  {
+    "id": "church-discipline-restoration",
+    "title": "Addressing Wrongdoing and Seeking Restoration (Matthew 18)",
+    "book": "MAT",
+    "chapter": 18,
+    "startVerse": 15,
+    "endVerse": 20,
+    "reference": "MAT 18:15-20",
+    "aliases": [
+      "brother sins against you",
+      "church discipline restoration",
+      "take one or two witnesses"
+    ],
+    "summary": "Step-by-step process Jesus gives for confronting a fellow believer's sin privately and seeking reconciliation and restoration.",
+    "category": "discourse"
+  },
+  {
+    "id": "christ-preeminence",
+    "title": "Supremacy and Deity of Christ (Colossians 1)",
+    "book": "COL",
+    "chapter": 1,
+    "startVerse": 15,
+    "endVerse": 20,
+    "reference": "COL 1:15-20",
+    "aliases": [
+      "image of the invisible god",
+      "preeminence of christ",
+      "fullness of deity colossians"
+    ],
+    "summary": "Paul's hymn on the deity and supremacy of Christ, image of the invisible God and creator and sustainer of all things.",
+    "category": "hymn"
+  },
+  {
+    "id": "hebrews-son-deity",
+    "title": "God's Final Word in His Son (Hebrews 1)",
+    "book": "HEB",
+    "chapter": 1,
+    "startVerse": 1,
+    "endVerse": 14,
+    "reference": "HEB 1:1-14",
+    "aliases": [
+      "radiance of the glory of god",
+      "exact imprint of his nature",
+      "son superior to angels"
+    ],
+    "summary": "Hebrews opens by presenting the Son as the radiance of God's glory, exact representation of His being, and superior to angels.",
+    "category": "epistle"
+  },
+  {
+    "id": "melchizedek-genesis",
+    "title": "Melchizedek King of Salem Blesses Abraham",
+    "book": "GEN",
+    "chapter": 14,
+    "startVerse": 18,
+    "endVerse": 20,
+    "reference": "GEN 14:18-20",
+    "aliases": [
+      "melchizedek abraham",
+      "king of salem priest of god most high"
+    ],
+    "summary": "Melchizedek king of Salem and priest of God Most High brings bread and wine and blesses Abraham, who gives him a tenth.",
+    "category": "narrative"
+  },
+  {
+    "id": "melchizedek-hebrews",
+    "title": "Priest Forever in the Order of Melchizedek (Hebrews 7)",
+    "book": "HEB",
+    "chapter": 7,
+    "startVerse": 1,
+    "endVerse": 28,
+    "reference": "HEB 7:1-28",
+    "aliases": [
+      "order of melchizedek hebrews",
+      "priest forever psalm 110"
+    ],
+    "summary": "Hebrews expounds Melchizedek from Genesis 14 and Psalm 110 as a royal priesthood fulfilled eternally in Christ.",
+    "category": "epistle"
+  },
+  {
+    "id": "aaronic-blessing",
+    "title": "The Priestly Blessing (Numbers 6)",
+    "book": "NUM",
+    "chapter": 6,
+    "startVerse": 22,
+    "endVerse": 27,
+    "reference": "NUM 6:22-27",
+    "aliases": [
+      "the lord bless you and keep you",
+      "aaronic blessing shalom peace"
+    ],
+    "summary": "The LORD instructs Aaron to bless Israel with His face shining in grace and granting shalom peace.",
+    "category": "law"
+  },
+  {
+    "id": "passover-lamb-exodus",
+    "title": "The Passover Lamb and Deliverance (Exodus 12)",
+    "book": "EXO",
+    "chapter": 12,
+    "startVerse": 1,
+    "endVerse": 28,
+    "reference": "EXO 12:1-28",
+    "aliases": [
+      "passover lamb exodus",
+      "blood on the doorposts",
+      "passover typology christ"
+    ],
+    "summary": "Institution of the unblemished Passover lamb whose blood spares Israel's firstborn in Egypt, foreshadowing Christ our Passover.",
+    "category": "law"
+  },
+  {
+    "id": "faith-and-works-james",
+    "title": "Faith Without Works Is Dead (James 2)",
+    "book": "JAS",
+    "chapter": 2,
+    "startVerse": 14,
+    "endVerse": 26,
+    "reference": "JAS 2:14-26",
+    "aliases": [
+      "faith without works is dead",
+      "james faith and works",
+      "show me your faith without works"
+    ],
+    "summary": "James argues that living saving faith produces visible works of mercy and obedience, citing Abraham and Rahab.",
+    "category": "epistle"
   }
 ]
